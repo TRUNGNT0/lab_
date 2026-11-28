@@ -361,7 +361,7 @@ def _run_update_job(tag: str) -> None:
 
 def _run_rollback_job(backup_path: Path) -> None:
     """Rollback trực tiếp trong luồng server (không qua agent)."""
-    DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images"}
+    DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images", ".git"}
 
     def log(msg):
         _push_log(f"[{datetime.now().strftime('%H:%M:%S')}] [ROLLBACK] {msg}")

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# Data (không bao giờ commit, giữ nguyên khi update)
+users.db
+logs/
+
+# Models (file lớn – nếu dùng Git LFS thì khác)
+models/*.onnx
+
+# OTA cache
+ota/__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db

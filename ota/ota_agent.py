@@ -35,7 +35,10 @@ from ota_config import (
 TEST_MODE = os.environ.get("OTA_TEST_MODE", "0") == "1"
 
 # Các thư mục/file KHÔNG bao giờ bị backup ghi đè (data người dùng + môi trường)
-DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images"}
+# .git cũng được loại trừ: không backup/restore git history
+#   → trên Pi: git checkout thực sự cập nhật working tree
+#   → trên Windows: tránh PermissionError do Windows lock file trong .git/objects
+DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images", ".git"}
 
 
 # ─────────────────────────── Tiện ích log ──────────────────────────────────────
@@ -100,9 +103,14 @@ def step_download(tag: str) -> None:
             shutil.copytree(item, target) if item.is_dir() else shutil.copy2(item, target)
         shutil.rmtree(tmp)
     else:
-        # Có git → fetch rồi checkout tag
-        log("git fetch --tags origin ...")
-        run_cmd(["git", "fetch", "--tags", "--prune", "origin"], cwd=APP_DIR)
+        # Có git repo sẵn
+        if TEST_MODE:
+            # Không có remote origin khi test local → bỏ qua fetch, dùng tag local
+            log("⚡ TEST MODE: bỏ qua git fetch (không có remote), checkout tag local ...")
+        else:
+            log("git fetch --tags origin ...")
+            run_cmd(["git", "fetch", "--tags", "--prune", "origin"], cwd=APP_DIR)
+
         log(f"git checkout {tag} ...")
         run_cmd(["git", "checkout", tag], cwd=APP_DIR)
         # Đặt lại trạng thái working tree cho sạch
