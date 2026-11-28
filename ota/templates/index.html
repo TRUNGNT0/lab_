@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeGate OTA Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Terminal scrollbar */
+    #log-terminal::-webkit-scrollbar { width: 6px; }
+    #log-terminal::-webkit-scrollbar-track { background: #0d1117; }
+    #log-terminal::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+    /* Log line colors */
+    .log-success { color: #4ade80; }
+    .log-error   { color: #f87171; }
+    .log-warn    { color: #fbbf24; }
+    .log-info    { color: #94a3b8; }
+    .log-step    { color: #38bdf8; font-weight: 600; }
+    .log-cmd     { color: #c084fc; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-950 text-gray-100">
+
+<!-- ── Header ── -->
+<header class="sticky top-0 z-40 border-b border-gray-800 bg-gray-950/95 backdrop-blur">
+  <div class="max-w-5xl mx-auto flex items-center justify-between gap-4 px-4 py-3">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-semibold text-white leading-tight">SafeGate OTA Admin</h1>
+        <p class="text-xs text-gray-500">
+          <a href="https://github.com/{{ repo_owner }}/{{ repo_name }}"
+             target="_blank"
+             class="hover:text-sky-400 transition-colors">
+            {{ repo_owner }}/{{ repo_name }}
+          </a>
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <!-- Service status badge -->
+      <span id="svc-badge"
+            class="hidden px-2.5 py-1 rounded-full text-xs font-medium border">
+      </span>
+      <!-- Current version -->
+      <span id="cur-version"
+            class="hidden font-mono text-xs text-gray-400 bg-gray-800 border border-gray-700
+                   px-2 py-1 rounded">
+      </span>
+      <a href="/logout"
+         class="text-xs text-gray-500 hover:text-gray-300 transition-colors">Đăng xuất</a>
+    </div>
+  </div>
+</header>
+
+<!-- ── Main ── -->
+<main class="max-w-5xl mx-auto p-4 space-y-6">
+
+  <!-- OTA Job status banner -->
+  <div id="job-banner" class="hidden rounded-xl border px-4 py-3 text-sm font-medium"></div>
+
+  <!-- ── Release selector + Update button ── -->
+  <section class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+    <h2 class="text-sm font-semibold text-gray-200 mb-4 flex items-center gap-2">
+      <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+      </svg>
+      Cập nhật firmware
+    </h2>
+
+    <div class="flex flex-col sm:flex-row gap-3">
+      <!-- Dropdown releases -->
+      <div class="flex-1">
+        <label class="block text-xs text-gray-400 mb-1">Chọn phiên bản GitHub Release</label>
+        <select id="release-select"
+                class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg
+                       text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="">-- Đang tải releases... --</option>
+        </select>
+      </div>
+
+      <!-- Manual tag input (fallback) -->
+      <div class="sm:w-48">
+        <label class="block text-xs text-gray-400 mb-1">Hoặc nhập tag / branch</label>
+        <input id="manual-tag"
+               type="text"
+               placeholder="main, v1.2.0, abc1234"
+               class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg
+                      text-sm text-white placeholder-gray-600
+                      focus:outline-none focus:ring-2 focus:ring-sky-500">
+      </div>
+
+      <div class="flex items-end">
+        <button id="btn-update"
+                onclick="startUpdate()"
+                class="w-full sm:w-auto px-5 py-2 bg-sky-600 hover:bg-sky-500
+                       disabled:opacity-40 disabled:cursor-not-allowed
+                       text-white font-semibold rounded-lg transition-colors text-sm
+                       flex items-center gap-2 justify-center">
+          <svg id="btn-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+          </svg>
+          <span id="btn-label">Cập nhật</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Release notes preview -->
+    <div id="release-notes"
+         class="hidden mt-3 px-3 py-2 bg-gray-800/60 border border-gray-700 rounded-lg
+                text-xs text-gray-400 italic">
+    </div>
+  </section>
+
+  <!-- ── Log terminal ── -->
+  <section class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+      <h2 class="text-sm font-semibold text-gray-200 flex items-center gap-2">
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        Log cập nhật
+      </h2>
+      <button onclick="clearLog()"
+              class="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+        Xóa
+      </button>
+    </div>
+    <div id="log-terminal"
+         class="bg-gray-950 font-mono text-xs leading-5 p-4 h-72 overflow-y-auto">
+      <span class="text-gray-600">Chờ lệnh cập nhật...</span>
+    </div>
+  </section>
+
+  <!-- ── Backups + Rollback ── -->
+  <section class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-sm font-semibold text-gray-200 flex items-center gap-2">
+        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        Backup &amp; Rollback
+      </h2>
+      <button onclick="loadBackups()"
+              class="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+        Làm mới
+      </button>
+    </div>
+
+    <div id="backup-list" class="space-y-2">
+      <p class="text-xs text-gray-500">Đang tải...</p>
+    </div>
+  </section>
+
+  <!-- ── Info footer ── -->
+  <p class="text-center text-xs text-gray-700 pb-2">
+    SafeGate OTA · port 8888 ·
+    <a href="http://{{ request.host.split(':')[0] }}:8080" target="_blank"
+       class="hover:text-gray-500">Main app :8080 ↗</a>
+  </p>
+</main>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let eventSource = null;
+let releases    = [];
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadReleases();
+  loadBackups();
+  pollJobStatus();
+  pollServiceStatus();
+  loadVersion();
+});
+
+// ─── Releases ────────────────────────────────────────────────────────────────
+async function loadReleases() {
+  const sel = document.getElementById('release-select');
+  try {
+    const r = await fetch('/api/releases');
+    const d = await r.json();
+    releases = d.releases || [];
+
+    if (d.error && releases.length === 0) {
+      sel.innerHTML = `<option value="">Lỗi tải releases: ${escHtml(d.error)}</option>`;
+      return;
+    }
+    if (releases.length === 0) {
+      sel.innerHTML = '<option value="">Chưa có release nào – dùng ô nhập tay bên phải</option>';
+      return;
+    }
+
+    sel.innerHTML = '<option value="">-- Chọn phiên bản --</option>' +
+      releases.map(rv =>
+        `<option value="${escHtml(rv.tag)}">${escHtml(rv.name)} (${rv.published})${rv.prerelease ? ' [pre]' : ''}</option>`
+      ).join('');
+
+    sel.addEventListener('change', () => {
+      const rv = releases.find(x => x.tag === sel.value);
+      const notes = document.getElementById('release-notes');
+      if (rv && rv.body) {
+        notes.textContent = rv.body;
+        notes.classList.remove('hidden');
+      } else {
+        notes.classList.add('hidden');
+      }
+    });
+  } catch(e) {
+    sel.innerHTML = `<option value="">Lỗi kết nối: ${escHtml(String(e))}</option>`;
+  }
+}
+
+// ─── Version / Service status ─────────────────────────────────────────────────
+async function loadVersion() {
+  try {
+    const r = await fetch('/api/version');
+    const d = await r.json();
+    const el = document.getElementById('cur-version');
+    el.textContent = d.version;
+    el.title = d.commit;
+    el.classList.remove('hidden');
+  } catch {}
+}
+
+async function pollServiceStatus() {
+  try {
+    const r = await fetch('/api/service-status');
+    const d = await r.json();
+    const badge = document.getElementById('svc-badge');
+    badge.classList.remove('hidden');
+    if (d.active === 'active') {
+      badge.textContent = '● safegate';
+      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-700 bg-emerald-900/30 text-emerald-400';
+    } else {
+      badge.textContent = `● safegate (${d.active})`;
+      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-red-700 bg-red-900/30 text-red-400';
+    }
+  } catch {}
+  setTimeout(pollServiceStatus, 5000);
+}
+
+// ─── Update ───────────────────────────────────────────────────────────────────
+async function startUpdate() {
+  const sel      = document.getElementById('release-select');
+  const manual   = document.getElementById('manual-tag').value.trim();
+  const tag      = manual || sel.value;
+
+  if (!tag) {
+    alert('Vui lòng chọn phiên bản hoặc nhập tag/branch.');
+    return;
+  }
+
+  if (!confirm(`Xác nhận cập nhật SafeGate lên "${tag}"?\n\nPi sẽ tải code mới, cài thư viện và restart service.`)) return;
+
+  clearLog();
+  appendLog(`[SERVER] Gửi lệnh cập nhật → ${tag} ...`, 'info');
+
+  setUpdating(true);
+  try {
+    const r = await fetch('/api/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      appendLog(`[SERVER] Lỗi: ${d.error}`, 'error');
+      setUpdating(false);
+      return;
+    }
+    appendLog(`[SERVER] Job đã bắt đầu, kết nối stream log...`, 'info');
+    connectStream();
+  } catch(e) {
+    appendLog(`[SERVER] Lỗi kết nối: ${e}`, 'error');
+    setUpdating(false);
+  }
+}
+
+function connectStream() {
+  if (eventSource) { eventSource.close(); eventSource = null; }
+
+  eventSource = new EventSource('/api/update/stream');
+
+  eventSource.onmessage = (e) => {
+    const raw = e.data;
+    if (raw === '__DONE__') {
+      eventSource.close();
+      eventSource = null;
+      setUpdating(false);
+      loadBackups();
+      loadVersion();
+      pollServiceStatus();
+      return;
+    }
+    // Server sends JSON-encoded string
+    let line = raw;
+    try { line = JSON.parse(raw); } catch {}
+    appendLog(line);
+  };
+
+  eventSource.onerror = () => {
+    appendLog('[STREAM] Mất kết nối SSE.', 'warn');
+    eventSource.close();
+    eventSource = null;
+    setUpdating(false);
+  };
+}
+
+// ─── Job status polling ───────────────────────────────────────────────────────
+async function pollJobStatus() {
+  try {
+    const r = await fetch('/api/ota/status');
+    const d = await r.json();
+    updateBanner(d);
+
+    if (d.status === 'running' && !eventSource) {
+      // Có job đang chạy khi vừa mở trang → reconnect stream
+      setUpdating(true);
+      connectStream();
+    }
+    if (d.status !== 'running') {
+      setUpdating(false);
+    }
+  } catch {}
+  setTimeout(pollJobStatus, 3000);
+}
+
+function updateBanner(job) {
+  const banner = document.getElementById('job-banner');
+  if (job.status === 'idle') { banner.classList.add('hidden'); return; }
+
+  banner.classList.remove('hidden');
+  const time = job.finished_at
+    ? `hoàn thành lúc ${new Date(job.finished_at).toLocaleTimeString('vi-VN')}`
+    : `bắt đầu lúc ${new Date(job.started_at).toLocaleTimeString('vi-VN')}`;
+
+  const cfg = {
+    running: { cls: 'border-sky-700 bg-sky-900/30 text-sky-300', icon: '🔄', label: 'Đang cập nhật' },
+    success: { cls: 'border-emerald-700 bg-emerald-900/30 text-emerald-300', icon: '✅', label: 'Cập nhật thành công' },
+    error:   { cls: 'border-red-700 bg-red-900/30 text-red-300',   icon: '❌', label: 'Thất bại / đã rollback' },
+  }[job.status] || { cls: '', icon: '', label: job.status };
+
+  banner.className = `rounded-xl border px-4 py-3 text-sm font-medium ${cfg.cls}`;
+  banner.innerHTML = `${cfg.icon} ${cfg.label} · <span class="font-mono">${escHtml(job.tag || '')}</span> · ${time}`;
+}
+
+// ─── Backups ──────────────────────────────────────────────────────────────────
+async function loadBackups() {
+  const list = document.getElementById('backup-list');
+  try {
+    const r  = await fetch('/api/backups');
+    const d  = await r.json();
+    const bs = d.backups || [];
+
+    if (bs.length === 0) {
+      list.innerHTML = '<p class="text-xs text-gray-500">Chưa có backup nào.</p>';
+      return;
+    }
+
+    list.innerHTML = bs.map((name, i) => `
+      <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400 shrink-0">
+            ${i === 0 ? 'Mới nhất' : `#${i + 1}`}
+          </span>
+          <span class="font-mono text-xs text-gray-300 truncate">${escHtml(name)}</span>
+        </div>
+        <button onclick="rollbackTo('${escHtml(name)}')"
+                class="shrink-0 px-3 py-1 text-xs rounded-lg border border-amber-700
+                       bg-amber-900/30 text-amber-300 hover:bg-amber-800/40 transition-colors">
+          Rollback
+        </button>
+      </div>
+    `).join('');
+  } catch(e) {
+    list.innerHTML = `<p class="text-xs text-red-400">Lỗi: ${escHtml(String(e))}</p>`;
+  }
+}
+
+async function rollbackTo(backupName) {
+  if (!confirm(`Rollback về bản:\n${backupName}\n\nCode mới sẽ bị thay thế, service sẽ restart.`)) return;
+
+  clearLog();
+  appendLog(`[SERVER] Rollback về ${backupName} ...`, 'warn');
+  setUpdating(true);
+
+  try {
+    const r = await fetch('/api/rollback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ backup: backupName }),
+    });
+    const d = await r.json();
+    if (!r.ok) { appendLog(`[SERVER] Lỗi: ${d.error}`, 'error'); setUpdating(false); return; }
+    connectStream();
+  } catch(e) {
+    appendLog(`[SERVER] Lỗi: ${e}`, 'error');
+    setUpdating(false);
+  }
+}
+
+// ─── Log terminal helpers ─────────────────────────────────────────────────────
+function appendLog(line, forceClass) {
+  const term = document.getElementById('log-terminal');
+  const wasEmpty = term.querySelector('span.text-gray-600');
+  if (wasEmpty) term.innerHTML = '';
+
+  const div = document.createElement('div');
+  let cls = forceClass ? forceClass : classifyLine(line);
+  div.className = `log-${cls}`;
+  div.textContent = line;
+  term.appendChild(div);
+  term.scrollTop = term.scrollHeight;
+}
+
+function classifyLine(line) {
+  const upper = line.toUpperCase();
+  if (upper.includes('SUCCESS') || upper.includes('THÀNH CÔNG') || upper.includes('✅')) return 'success';
+  if (upper.includes('[ERROR]') || upper.includes('❌') || upper.includes('LỖI'))      return 'error';
+  if (upper.includes('[WARN]')  || upper.includes('⚠️') || upper.includes('ROLLBACK')) return 'warn';
+  if (upper.includes('[BƯỚC')   || upper.includes('==='))                               return 'step';
+  if (line.trimStart().startsWith('$'))                                                  return 'cmd';
+  return 'info';
+}
+
+function clearLog() {
+  document.getElementById('log-terminal').innerHTML =
+    '<span class="text-gray-600">Chờ lệnh cập nhật...</span>';
+}
+
+// ─── UI state ─────────────────────────────────────────────────────────────────
+function setUpdating(on) {
+  const btn     = document.getElementById('btn-update');
+  const spinner = document.getElementById('btn-spinner');
+  const label   = document.getElementById('btn-label');
+  btn.disabled       = on;
+  spinner.classList.toggle('hidden', !on);
+  label.textContent  = on ? 'Đang cập nhật...' : 'Cập nhật';
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

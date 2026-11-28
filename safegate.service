@@ -1,0 +1,26 @@
+# systemd service cho ứng dụng chính SafeGate
+# Lưu vào: /etc/systemd/system/safegate.service
+#
+# Sau khi copy:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now safegate
+
+[Unit]
+Description=SafeGate – Face + PPE Access Control
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/raspberrypi_labs_final
+ExecStart=/home/pi/raspberrypi_labs_final/.venv/bin/python3 main.py
+Restart=on-failure
+RestartSec=5
+
+# Giữ log systemd
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=safegate
+
+[Install]
+WantedBy=multi-user.target
