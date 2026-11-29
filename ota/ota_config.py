@@ -8,8 +8,8 @@ from pathlib import Path
 # ── Repo GitHub (public) ───────────────────────────────────────────────────────
 REPO_OWNER = "YourGitHubUsername"            # ← THAY thành username GitHub của bạn
 REPO_NAME  = "raspberrypi_labs_final"        # ← THAY nếu tên repo khác
-REPO_URL   = f"https://github.com/{REPO_OWNER}/{REPO_NAME}.git"
-GITHUB_API = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases"
+REPO_URL   = f"https://github.com/TRUNGNT0/lab_.git"
+GITHUB_API = f"https://api.github.com/repos/TRUNGNT0/lab_/releases"
 
 # ── Đường dẫn trên Raspberry Pi ───────────────────────────────────────────────
 # APP_DIR  = thư mục gốc dự án (cha của thư mục ota/)
