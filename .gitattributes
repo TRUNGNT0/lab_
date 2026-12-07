@@ -1,0 +1,4 @@
+# Script/service chạy trên Raspberry Pi: luôn dùng LF
+*.sh      text eol=lf
+*.service text eol=lf
+*.py      text eol=lf
