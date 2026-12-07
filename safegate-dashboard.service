@@ -1,0 +1,29 @@
+# systemd service cho Web Dashboard (Next.js) của SafeGate
+# Không copy tay file này: chạy `bash install_dashboard.sh`, script sẽ
+# thay đường dẫn, user và đường dẫn npm cho đúng máy rồi cài vào
+# /etc/systemd/system/safegate-dashboard.service
+#
+# Dashboard: http://<IP-Pi>:3000  (gọi API của main.py ở http://<IP-Pi>:8080)
+
+[Unit]
+Description=SafeGate - Web Dashboard (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/raspberrypi_labs_final/dashboard
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# Phải chạy `npm run build` trước (install_dashboard.sh đã làm)
+ExecStart=/usr/bin/npm start -- -H 0.0.0.0 -p 3000
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=safegate-dashboard
+
+[Install]
+WantedBy=multi-user.target

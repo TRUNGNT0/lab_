@@ -75,3 +75,23 @@ cd dashboard && npm install && npm run dev
 ```
 
 Open `http://localhost:3000` and enter `http://<raspberry-pi-ip>:8080`.
+
+### Run the dashboard on the Pi (auto-start)
+
+To serve the dashboard from the Pi itself, as a systemd service started at boot:
+
+```bash
+bash install_dashboard.sh
+```
+
+It installs Node.js 22 if needed (Next.js 16 needs Node >= 20.9), runs
+`npm ci` and `npm run build` in `dashboard/`, and installs
+`safegate-dashboard.service`, which runs `npm start` on port 3000.
+Then open `http://<raspberry-pi-ip>:3000` from any device on the network: the
+dashboard uses the API on the same host at port 8080 by default.
+Run the script again after changing the dashboard code, to rebuild it.
+
+```bash
+sudo systemctl status safegate-dashboard
+sudo journalctl -fu safegate-dashboard
+```

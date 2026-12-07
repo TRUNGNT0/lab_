@@ -15,15 +15,25 @@ import { classify, type LogRow, type Outcome, type PiStatus, type User } from "@
 import { useNow, usePoll } from "@/lib/usePoll";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_PI_URL = process.env.NEXT_PUBLIC_PI_URL ?? "http://raspberrypi.local:8080";
 const STORAGE_KEY = "pi-dashboard-url";
 const OFFLINE_AFTER_MS = 3000;
 
+/**
+ * NEXT_PUBLIC_PI_URL if set; otherwise, when the dashboard is served by the Pi
+ * itself (safegate-dashboard.service), the API on the same host at port 8080.
+ */
+function defaultUrl(): string {
+  if (process.env.NEXT_PUBLIC_PI_URL) return process.env.NEXT_PUBLIC_PI_URL;
+  const { hostname } = window.location;
+  if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") return `http://${hostname}:8080`;
+  return "http://raspberrypi.local:8080";
+}
+
 function loadUrl(): string {
   try {
-    return localStorage.getItem(STORAGE_KEY) || DEFAULT_PI_URL;
+    return localStorage.getItem(STORAGE_KEY) || defaultUrl();
   } catch {
-    return DEFAULT_PI_URL;
+    return defaultUrl();
   }
 }
 
