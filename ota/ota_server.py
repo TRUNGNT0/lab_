@@ -9,11 +9,9 @@ Chạy:
 """
 import json
 import queue
-import shutil
 import subprocess
 import sys
 import threading
-import time
 import urllib.request
 from datetime import datetime
 from functools import wraps
@@ -36,7 +34,6 @@ from ota_config import (
     APP_DIR,
     BACKUP_DIR,
     GITHUB_API,
-    HEALTH_URL,
     OTA_HOST,
     OTA_PORT,
     REPO_NAME,
@@ -333,7 +330,7 @@ def api_update_stream():
 
 # ── Background job runners ────────────────────────────────────────────────────
 
-def _run_update_job(tag: str) -> None:
+def _run_agent(*args: str) -> None:
     """Chạy ota_agent.py như subprocess, pipe stdout → SSE."""
     agent  = Path(__file__).resolve().parent / "ota_agent.py"
     # Dùng python trong .venv của ứng dụng chính
@@ -343,7 +340,7 @@ def _run_update_job(tag: str) -> None:
 
     try:
         proc = subprocess.Popen(
-            [str(python), str(agent), tag],
+            [str(python), str(agent), *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -359,42 +356,13 @@ def _run_update_job(tag: str) -> None:
         _finish_job("error")
 
 
+def _run_update_job(tag: str) -> None:
+    _run_agent(tag)
+
+
 def _run_rollback_job(backup_path: Path) -> None:
-    """Rollback trực tiếp trong luồng server (không qua agent)."""
-    DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images", ".git"}
-
-    def log(msg):
-        _push_log(f"[{datetime.now().strftime('%H:%M:%S')}] [ROLLBACK] {msg}")
-
-    try:
-        log(f"Khôi phục từ {backup_path.name} ...")
-        for item in backup_path.iterdir():
-            if item.name in DATA_EXCLUDE:
-                continue
-            target = APP_DIR / item.name
-            if target.exists():
-                shutil.rmtree(target) if target.is_dir() else target.unlink()
-            shutil.copytree(item, target) if item.is_dir() else shutil.copy2(item, target)
-            log(f"  Khôi phục: {item.name}")
-
-        log(f"Restart service {SERVICE_NAME} ...")
-        subprocess.run(["sudo", "systemctl", "restart", SERVICE_NAME],
-                       check=True, timeout=15)
-        time.sleep(3)
-
-        # Health check nhẹ
-        try:
-            with urllib.request.urlopen(HEALTH_URL, timeout=5) as resp:
-                if resp.status == 200:
-                    log("✅ Service đang chạy bình thường sau rollback")
-        except Exception:
-            log("⚠️  Service chưa phản hồi (có thể vẫn đang khởi động)")
-
-        log("✅ Rollback hoàn tất")
-        _finish_job("success")
-    except Exception as exc:
-        log(f"❌ Lỗi rollback: {exc}")
-        _finish_job("error")
+    """Rollback thủ công: dùng chung logic khôi phục của agent (giữ node_modules, restart cả dashboard)."""
+    _run_agent("--rollback", str(backup_path))
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────

@@ -8,10 +8,11 @@ Hệ thống OTA chạy **hoàn toàn độc lập** với ứng dụng SafeGate
 |---|---|---|---|
 | App chính (`main.py`) | `safegate.service` | `8080` | Nhận diện khuôn mặt, PPE, điều khiển cửa/LED/LCD |
 | Web Admin OTA (`ota/ota_server.py`) | `safegate-ota.service` | `8888` | Giao diện web để xem version, cập nhật code/thư viện & rollback |
+| Web Dashboard (`dashboard/`, tùy chọn) | `safegate-dashboard.service` | `3000` | Giao diện giám sát Next.js (cài bằng `bash install_dashboard.sh`) |
 
 - Bình thường, OTA server chỉ mở thêm port `8888` ở chế độ chờ, **không can thiệp** vào camera, GPIO, database hay hiệu năng của app chính.
-- Chỉ khi bạn bấm **Cập nhật** (hoặc **Rollback**) trên web `:8888`, `ota_agent.py` mới backup code cũ, kéo code mới từ GitHub, cập nhật thư viện Python và restart `safegate.service`.
-- Các dữ liệu quan trọng luôn được giữ nguyên, không bao giờ bị ghi đè: `users.db`, `logs/`, `models/`, `test_images/`, `.venv/`, `.git/`.
+- Chỉ khi bạn bấm **Cập nhật** (hoặc **Rollback**) trên web `:8888`, `ota_agent.py` mới backup code cũ, kéo code mới từ GitHub, cập nhật thư viện Python, build lại dashboard (nếu đã cài và có thay đổi) và restart các service.
+- Các dữ liệu quan trọng luôn được giữ nguyên, không bao giờ bị ghi đè: `users.db`, `logs/`, `models/`, `test_images/`, `.venv/`, `.git/`. `dashboard/node_modules/` không được backup, và được giữ nguyên khi khôi phục (cài lại bằng `npm ci` nếu `package-lock.json` khác).
 
 ---
 
@@ -63,11 +64,8 @@ cd ~/raspberrypi_labs_final
 > git reset --hard v0.4.0
 > ```
 
-### Bước 3: Kiểm tra username (nếu không phải user `pi`)
-Mặc định `safegate.service`, `safegate-ota.service` và `install_ota.sh` dùng user `pi`. Nếu trên Pi bạn dùng username khác (ví dụ `admin`), hãy đổi `pi` thành username của bạn trong:
-- `safegate.service` (`User=...`)
-- `safegate-ota.service` (`User=...`)
-- `install_ota.sh` (dòng `SUDOERS_CONTENT=...`)
+### Bước 3: Username
+`install_ota.sh` và `install_dashboard.sh` tự lấy user đang chạy script (`whoami`) để điền vào `User=` của các service và quyền sudo, nên **không cần sửa tay**. Chỉ cần chạy 2 script bằng user sẽ chạy SafeGate (không chạy bằng `sudo bash ...`).
 
 ### Bước 4: Cài đặt môi trường & dịch vụ OTA
 Chạy lần lượt từ thư mục gốc `~/raspberrypi_labs_final`:
@@ -80,7 +78,11 @@ bash install_ota.sh
 
 # 3. Bật app chính chạy nền qua systemd (để OTA restart & health check được)
 sudo systemctl enable --now safegate
+
+# 4. (Tùy chọn) Cài Node.js, build và chạy Web Dashboard ở port 3000
+bash install_dashboard.sh
 ```
+Từ lúc cài dashboard, mỗi lần cập nhật OTA sẽ tự build lại dashboard khi code trong `dashboard/` thay đổi.
 
 ### Bước 5: Đổi mật khẩu Admin OTA (khuyến nghị)
 Mật khẩu mặc định là `safegate-ota` (cấu hình trong `/etc/systemd/system/safegate-ota.service`). Để đổi:
@@ -106,14 +108,16 @@ sudo systemctl restart safegate-ota
    *(Có thể tạo thêm GitHub Release cho tag `v0.5.0` để hiện trong dropdown.)*
 2. **Trên trình duyệt** (cùng mạng LAN với Pi): Truy cập `http://<IP-của-Pi>:8888` và đăng nhập.
 3. Chọn phiên bản trong dropdown (hoặc nhập tay tag `v0.5.0`) → bấm **Cập nhật**.
-4. Theo dõi log 6 bước realtime:
-   - `[1/6]` Backup code cũ sang `~/safegate_backups/`
-   - `[2/6]` `git fetch` & checkout tag mới
-   - `[3/6]` `pip install --upgrade` cho `requirements.txt` & `requirements-ppe.txt`
-   - `[4/6]` `sudo systemctl restart safegate`
-   - `[5/6]` Health check `http://localhost:8080/api/status` (tối đa 10 lần × 3s)
-   - `[6/6]` Dọn backup cũ (giữ 3 bản gần nhất)
-   - Nếu bước 2–5 gặp lỗi, hệ thống **tự động rollback** về bản backup trước đó và restart lại `safegate`.
+4. Theo dõi log 7 bước realtime:
+   - `[1/7]` Backup code cũ sang `~/safegate_backups/` (bỏ qua `node_modules` và `.next/cache`)
+   - `[2/7]` `git fetch` & checkout tag mới
+   - `[3/7]` `pip install --upgrade` cho `requirements.txt` & `requirements-ppe.txt`
+   - `[4/7]` Build dashboard: chỉ chạy khi đã cài `safegate-dashboard.service` **và** `dashboard/` khác bản đang chạy. `npm ci` chỉ chạy khi `package-lock.json` đổi, sau đó `npm run build`
+   - `[5/7]` `sudo systemctl restart safegate` (và `safegate-dashboard` nếu vừa build)
+   - `[6/7]` Health check `http://localhost:8080/api/status`, và `http://localhost:3000/` nếu vừa build dashboard (tối đa 10 lần × 3s mỗi cái)
+   - `[7/7]` Dọn backup cũ (giữ 3 bản gần nhất)
+   - Nếu bước 2–6 gặp lỗi, hệ thống **tự động rollback** về bản backup trước đó và restart lại `safegate` (và `safegate-dashboard`).
+   - Build Next.js trên Pi mất vài phút và tốn RAM; Pi có ≤ 1 GB RAM nên bật thêm swap trước khi cập nhật dashboard.
 
 ---
 

@@ -3,7 +3,8 @@
 ota_agent.py – Script thực thi cập nhật OTA cho SafeGate.
 
 Được gọi bởi ota_server.py như một subprocess:
-    python ota_agent.py <tag>
+    python ota_agent.py <tag>                    # cập nhật lên <tag>
+    python ota_agent.py --rollback <backup_dir>  # khôi phục thủ công
 
 Ghi log ra stdout theo format:
     [HH:MM:SS] [LEVEL] message
@@ -15,14 +16,19 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-# Thêm thư mục cha vào sys.path để import ota_config
+# Thêm thư mục ota/ vào sys.path để import ota_config
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ota_config import (
     APP_DIR,
     BACKUP_DIR,
+    DASHBOARD_BUILD_MEMORY_MB,
+    DASHBOARD_DIR,
+    DASHBOARD_HEALTH_URL,
+    DASHBOARD_SERVICE,
     HEALTH_INTERVAL,
     HEALTH_RETRIES,
     HEALTH_URL,
@@ -40,18 +46,31 @@ TEST_MODE = os.environ.get("OTA_TEST_MODE", "0") == "1"
 #   → trên Windows: tránh PermissionError do Windows lock file trong .git/objects
 DATA_EXCLUDE = {"users.db", "logs", ".venv", "__pycache__", "models", "test_images", ".git"}
 
+# dashboard/node_modules: rất lớn và cài lại được bằng `npm ci` → không backup,
+# và khi khôi phục thì giữ nguyên bản đang có (cài lại nếu package-lock khác).
+KEEP_ON_RESTORE = {"node_modules"}
 
-# ─────────────────────────── Tiện ích log ──────────────────────────────────────
+TOTAL_STEPS = 7
+
+# Bước build có chạy không (để biết có cần restart / health check dashboard)
+_dashboard_rebuilt = False
+
+
+# ─────────────────────────── Tiện ích ─────────────────────────────────────────
 
 def log(msg: str, level: str = "INFO") -> None:
     ts = datetime.now().strftime("%H:%M:%S")
     print(f"[{ts}] [{level}] {msg}", flush=True)
 
 
-def run_cmd(cmd: list[str], cwd: Path | None = None) -> None:
+def step(n: int, msg: str) -> None:
+    log(f"[BƯỚC {n}/{TOTAL_STEPS}] {msg}")
+
+
+def run_cmd(cmd: list, cwd: Path | None = None, env: dict | None = None) -> None:
     """Chạy lệnh shell, in output, raise RuntimeError nếu lỗi."""
     log(f"$ {' '.join(str(c) for c in cmd)}")
-    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
     for line in (result.stdout or "").strip().splitlines():
         log(f"  {line}")
     if result.returncode != 0:
@@ -61,10 +80,96 @@ def run_cmd(cmd: list[str], cwd: Path | None = None) -> None:
         raise RuntimeError(f"Lệnh thất bại (exit {result.returncode}): {' '.join(str(c) for c in cmd)}")
 
 
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def _replace(src: Path, dst: Path) -> None:
+    """Đưa dst về đúng như src, nhưng giữ lại các thư mục KEEP_ON_RESTORE có sẵn trong dst."""
+    if src.is_dir() and dst.is_dir() and not dst.is_symlink():
+        for child in dst.iterdir():
+            if child.name not in KEEP_ON_RESTORE and not (src / child.name).exists():
+                _remove(child)
+        for child in src.iterdir():
+            _replace(child, dst / child.name)
+        return
+    if dst.exists() or dst.is_symlink():
+        _remove(dst)
+    if src.is_dir():
+        shutil.copytree(src, dst)
+    else:
+        shutil.copy2(src, dst)
+
+
+def _backup_ignore(dirpath: str, names: list[str]) -> set[str]:
+    """Bỏ qua cache Python, node_modules và .next/cache khi backup."""
+    ignored = {n for n in names if n in ("__pycache__", "node_modules") or n.endswith((".pyc", ".pyo"))}
+    if Path(dirpath).name == ".next" and "cache" in names:
+        ignored.add("cache")
+    return ignored
+
+
+def _git_rev() -> str | None:
+    if not (APP_DIR / ".git").exists():
+        return None
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=APP_DIR, capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _changed_since(old_rev: str | None, path: str) -> bool:
+    """True nếu <path> khác giữa old_rev và HEAD (không biết old_rev → coi như có đổi)."""
+    if not old_rev:
+        return True
+    result = subprocess.run(["git", "diff", "--quiet", old_rev, "HEAD", "--", path], cwd=APP_DIR)
+    return result.returncode != 0
+
+
+def dashboard_installed() -> bool:
+    """Dashboard chỉ được build/restart khi đã chạy install_dashboard.sh."""
+    return DASHBOARD_DIR.is_dir() and Path(f"/etc/systemd/system/{DASHBOARD_SERVICE}.service").exists()
+
+
+def _npm() -> str:
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeError("Không tìm thấy npm (chạy bash install_dashboard.sh để cài Node.js)")
+    return npm
+
+
+def _restart(service: str) -> None:
+    if TEST_MODE:
+        log(f"⚡ TEST MODE: bỏ qua sudo systemctl restart {service}")
+        return
+    run_cmd(["sudo", "systemctl", "restart", service])
+
+
+def _wait_http(url: str, name: str) -> None:
+    for attempt in range(1, HEALTH_RETRIES + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                if resp.status == 200:
+                    log(f"{name}: OK (lần {attempt}/{HEALTH_RETRIES}) ✓")
+                    return
+                log(f"{name} lần {attempt}: HTTP {resp.status}", "WARN")
+        except Exception as exc:
+            log(f"{name} lần {attempt}/{HEALTH_RETRIES}: {exc}", "WARN")
+
+        if attempt < HEALTH_RETRIES:
+            time.sleep(HEALTH_INTERVAL)
+
+    raise RuntimeError(
+        f"{name} không phản hồi sau {HEALTH_RETRIES} lần kiểm tra "
+        f"({HEALTH_RETRIES * HEALTH_INTERVAL}s)"
+    )
+
+
 # ─────────────────────────── Các bước cập nhật ────────────────────────────────
 
 def step_backup() -> Path:
-    """Bước 1 – Sao lưu code hiện tại (không sao lưu data/models)."""
+    """Sao lưu code hiện tại (không sao lưu data/models/node_modules)."""
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     dest = BACKUP_DIR / f"backup_{ts}"
     dest.mkdir(parents=True, exist_ok=True)
@@ -74,8 +179,7 @@ def step_backup() -> Path:
             continue
         target = dest / item.name
         if item.is_dir():
-            shutil.copytree(item, target,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+            shutil.copytree(item, target, ignore=_backup_ignore)
         else:
             shutil.copy2(item, target)
 
@@ -84,7 +188,7 @@ def step_backup() -> Path:
 
 
 def step_download(tag: str) -> None:
-    """Bước 2 – Tải code mới từ GitHub qua git."""
+    """Tải code mới từ GitHub qua git."""
     if not (APP_DIR / ".git").exists():
         # Chưa có git repo → clone mới (giữ lại các file data)
         log(f"Chưa có git repo, clone {REPO_URL} ...")
@@ -93,14 +197,11 @@ def step_download(tag: str) -> None:
             shutil.rmtree(tmp)
         run_cmd(["git", "clone", "--depth", "1", "--branch", tag, REPO_URL, str(tmp)])
 
-        # Copy code mới vào APP_DIR, bỏ qua data
+        # Copy code mới vào APP_DIR, bỏ qua data, giữ node_modules
         for item in tmp.iterdir():
-            if item.name in DATA_EXCLUDE or item.name == ".git":
+            if item.name in DATA_EXCLUDE:
                 continue
-            target = APP_DIR / item.name
-            if target.exists():
-                shutil.rmtree(target) if target.is_dir() else target.unlink()
-            shutil.copytree(item, target) if item.is_dir() else shutil.copy2(item, target)
+            _replace(item, APP_DIR / item.name)
         shutil.rmtree(tmp)
     else:
         # Có git repo sẵn
@@ -115,6 +216,7 @@ def step_download(tag: str) -> None:
         run_cmd(["git", "checkout", tag], cwd=APP_DIR)
         # Đặt lại trạng thái working tree cho sạch
         run_cmd(["git", "reset", "--hard", tag], cwd=APP_DIR)
+        # git clean không đụng file bị .gitignore (node_modules, .next) → dashboard vẫn còn
         run_cmd(["git", "clean", "-fd",
                  "--exclude=users.db",
                  "--exclude=logs/",
@@ -124,8 +226,7 @@ def step_download(tag: str) -> None:
 
 
 def step_install_deps() -> None:
-    """Bước 3 – Cài / cập nhật thư viện Python trong .venv."""
-    # Tìm pip trong virtualenv
+    """Cài / cập nhật thư viện Python trong .venv."""
     pip = APP_DIR / ".venv" / "bin" / "pip"
     if not pip.exists():
         pip = APP_DIR / ".venv" / "Scripts" / "pip.exe"   # Windows (dev)
@@ -142,43 +243,52 @@ def step_install_deps() -> None:
             log(f"{req_name} không tồn tại, bỏ qua")
 
 
-def step_restart_service() -> None:
-    """Bước 4 – Khởi động lại systemd service."""
-    if TEST_MODE:
-        log("⚡ TEST MODE: bỏ qua systemctl restart, giả lập 2s khởi động...")
-        time.sleep(2)
-        log("   (trên Pi thật sẽ chạy: sudo systemctl restart safegate)")
+def step_build_dashboard(old_rev: str | None) -> None:
+    """Build lại Web Dashboard (Next.js) nếu code trong dashboard/ thay đổi."""
+    global _dashboard_rebuilt
+    if not dashboard_installed():
+        log(f"Chưa cài {DASHBOARD_SERVICE}.service (bash install_dashboard.sh) → bỏ qua build dashboard")
         return
-    run_cmd(["sudo", "systemctl", "restart", SERVICE_NAME])
+
+    if (DASHBOARD_DIR / ".next" / "BUILD_ID").exists() and not _changed_since(old_rev, "dashboard"):
+        log("dashboard/ không thay đổi → giữ bản build hiện tại")
+        return
+
+    npm = _npm()
+    if not (DASHBOARD_DIR / "node_modules").exists() or _changed_since(old_rev, "dashboard/package-lock.json"):
+        log("npm ci (package-lock.json thay đổi hoặc chưa có node_modules) ...")
+        run_cmd([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR)
+    else:
+        log("package-lock.json không đổi → giữ node_modules")
+
+    log("npm run build (trên Pi có thể mất vài phút) ...")
+    _dashboard_rebuilt = True   # từ đây .next có thể đã bị ghi đè → rollback phải restart dashboard
+    env = {**os.environ, "NODE_OPTIONS": f"--max-old-space-size={DASHBOARD_BUILD_MEMORY_MB}"}
+    run_cmd([npm, "run", "build"], cwd=DASHBOARD_DIR, env=env)
+
+
+def step_restart_service() -> None:
+    """Khởi động lại systemd service (app chính, và dashboard nếu vừa build)."""
+    _restart(SERVICE_NAME)
+    if _dashboard_rebuilt:
+        _restart(DASHBOARD_SERVICE)
+    if TEST_MODE:
+        log("⚡ TEST MODE: giả lập 2s khởi động ...")
+        time.sleep(2)
+        return
     log("Đã gửi restart, chờ 3 giây service khởi động ...")
     time.sleep(3)
 
 
 def step_health_check() -> None:
-    """Bước 5 – Kiểm tra app phản hồi HTTP."""
-    import urllib.request as _req
-
-    for attempt in range(1, HEALTH_RETRIES + 1):
-        try:
-            with _req.urlopen(HEALTH_URL, timeout=5) as resp:
-                if resp.status == 200:
-                    log(f"Health check OK (lần {attempt}/{HEALTH_RETRIES}) ✓")
-                    return
-                log(f"Lần {attempt}: HTTP {resp.status}", "WARN")
-        except Exception as exc:
-            log(f"Lần {attempt}/{HEALTH_RETRIES}: {exc}", "WARN")
-
-        if attempt < HEALTH_RETRIES:
-            time.sleep(HEALTH_INTERVAL)
-
-    raise RuntimeError(
-        f"App không phản hồi sau {HEALTH_RETRIES} lần kiểm tra "
-        f"({HEALTH_RETRIES * HEALTH_INTERVAL}s)"
-    )
+    """Kiểm tra app (và dashboard nếu vừa build) phản hồi HTTP."""
+    _wait_http(HEALTH_URL, "App SafeGate")
+    if _dashboard_rebuilt:
+        _wait_http(DASHBOARD_HEALTH_URL, "Dashboard")
 
 
 def step_cleanup_old_backups(keep: int = 3) -> None:
-    """Bước 6 – Giữ tối đa <keep> bản backup gần nhất."""
+    """Giữ tối đa <keep> bản backup gần nhất."""
     if not BACKUP_DIR.exists():
         return
     backups = sorted(BACKUP_DIR.glob("backup_*"), key=lambda p: p.stat().st_mtime)
@@ -189,44 +299,60 @@ def step_cleanup_old_backups(keep: int = 3) -> None:
 
 # ─────────────────────────── Rollback ─────────────────────────────────────────
 
-def do_rollback(backup_path: Path | None) -> None:
-    """Khôi phục code từ backup và restart service."""
+def do_rollback(backup_path: Path | None, health_check: bool = False) -> bool:
+    """Khôi phục code từ backup và restart các service. Trả về True nếu thành công."""
     if backup_path is None or not backup_path.exists():
         log("Không tìm thấy backup để rollback!", "ERROR")
-        return
+        return False
 
     log(f"Rollback từ {backup_path.name} ...", "WARN")
+    lock = DASHBOARD_DIR / "package-lock.json"
+    lock_before = lock.read_bytes() if lock.exists() else None
 
     for item in backup_path.iterdir():
         if item.name in DATA_EXCLUDE:
             continue
-        target = APP_DIR / item.name
-        if target.exists():
-            shutil.rmtree(target) if target.is_dir() else target.unlink()
-        shutil.copytree(item, target) if item.is_dir() else shutil.copy2(item, target)
+        _replace(item, APP_DIR / item.name)
+        log(f"  Khôi phục: {item.name}")
 
-    if TEST_MODE:
-        log("⚡ TEST MODE: bỏ qua systemctl restart sau rollback")
-    else:
+    ok = True
+    use_dashboard = dashboard_installed()
+    if use_dashboard and (lock.read_bytes() if lock.exists() else None) != lock_before:
+        # node_modules không nằm trong backup → cài lại theo package-lock cũ
         try:
-            run_cmd(["sudo", "systemctl", "restart", SERVICE_NAME])
-            log("Service đã restart sau rollback", "WARN")
+            log("package-lock.json khác bản đang cài → npm ci ...", "WARN")
+            run_cmd([_npm(), "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR)
         except Exception as exc:
-            log(f"Lỗi restart service sau rollback: {exc}", "ERROR")
+            log(f"Lỗi npm ci sau rollback: {exc}", "ERROR")
+            ok = False
 
-    log("Rollback hoàn tất ✓", "WARN")
+    services = [SERVICE_NAME] + ([DASHBOARD_SERVICE] if use_dashboard else [])
+    for service in services:
+        try:
+            _restart(service)
+            log(f"Service {service} đã restart sau rollback", "WARN")
+        except Exception as exc:
+            log(f"Lỗi restart {service} sau rollback: {exc}", "ERROR")
+            ok = False
+
+    if health_check and not TEST_MODE:
+        time.sleep(3)
+        checks = [(HEALTH_URL, "App SafeGate")] + ([(DASHBOARD_HEALTH_URL, "Dashboard")] if use_dashboard else [])
+        for url, name in checks:
+            try:
+                _wait_http(url, name)
+            except Exception as exc:
+                log(f"⚠️  {exc}", "WARN")
+                ok = False
+
+    log("Rollback hoàn tất ✓" if ok else "Rollback xong nhưng có lỗi, xem log phía trên", "WARN")
+    return ok
 
 
 # ─────────────────────────── Main ─────────────────────────────────────────────
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        print("Usage: ota_agent.py <tag-or-branch>", file=sys.stderr)
-        sys.exit(1)
-
-    tag = sys.argv[1]
+def update(tag: str) -> None:
     backup_path: Path | None = None
-
     try:
         log(f"{'=' * 50}")
         log(f"Bắt đầu cập nhật SafeGate → {tag}")
@@ -234,22 +360,27 @@ def main() -> None:
         log(f"BACKUP  : {BACKUP_DIR}")
         log(f"{'=' * 50}")
 
-        log("[BƯỚC 1/6] Sao lưu code hiện tại ...")
+        old_rev = _git_rev()
+
+        step(1, "Sao lưu code hiện tại ...")
         backup_path = step_backup()
 
-        log("[BƯỚC 2/6] Tải code mới từ GitHub ...")
+        step(2, "Tải code mới từ GitHub ...")
         step_download(tag)
 
-        log("[BƯỚC 3/6] Cài / cập nhật thư viện Python ...")
+        step(3, "Cài / cập nhật thư viện Python ...")
         step_install_deps()
 
-        log("[BƯỚC 4/6] Khởi động lại service SafeGate ...")
+        step(4, "Build Web Dashboard ...")
+        step_build_dashboard(old_rev)
+
+        step(5, "Khởi động lại service ...")
         step_restart_service()
 
-        log("[BƯỚC 5/6] Kiểm tra hoạt động ...")
+        step(6, "Kiểm tra hoạt động ...")
         step_health_check()
 
-        log("[BƯỚC 6/6] Dọn dẹp backup cũ ...")
+        step(7, "Dọn dẹp backup cũ ...")
         step_cleanup_old_backups(keep=3)
 
         log(f"{'=' * 50}")
@@ -265,6 +396,16 @@ def main() -> None:
         log("=== ROLLBACK HOÀN TẤT ===", "WARN")
         log(f"{'=' * 50}")
         sys.exit(1)
+
+
+def main() -> None:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--rollback":
+        ok = do_rollback(Path(sys.argv[2]), health_check=True)
+        sys.exit(0 if ok else 1)
+    if len(sys.argv) < 2:
+        print("Usage: ota_agent.py <tag-or-branch> | --rollback <backup_dir>", file=sys.stderr)
+        sys.exit(1)
+    update(sys.argv[1])
 
 
 if __name__ == "__main__":

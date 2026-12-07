@@ -19,6 +19,13 @@ BACKUP_DIR = Path.home() / "safegate_backups"   # ~/safegate_backups/
 # ── Systemd service của ứng dụng chính ────────────────────────────────────────
 SERVICE_NAME = "safegate"                   # tên file: /etc/systemd/system/safegate.service
 
+# ── Web Dashboard (Next.js) ───────────────────────────────────────────────────
+# Chỉ build/restart khi đã cài service (bash install_dashboard.sh), ngược lại bỏ qua.
+DASHBOARD_DIR        = APP_DIR / "dashboard"
+DASHBOARD_SERVICE    = "safegate-dashboard"   # /etc/systemd/system/safegate-dashboard.service
+DASHBOARD_HEALTH_URL = "http://localhost:3000/"
+DASHBOARD_BUILD_MEMORY_MB = 1024              # giới hạn heap Node khi build trên Pi
+
 # ── Health check sau khi restart ─────────────────────────────────────────────
 HEALTH_URL      = "http://localhost:8080/api/status"
 HEALTH_RETRIES  = 10    # số lần thử

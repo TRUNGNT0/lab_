@@ -50,16 +50,28 @@ fi
 echo "    Flask đã cài: $("$VENV/bin/pip" show flask | grep Version)"
 
 # ── 4. Quyền sudo cho systemctl (không cần password) ─────────────────────────
-echo "[4/5] Cài quyền sudo cho systemctl restart safegate..."
+echo "[4/5] Cài quyền sudo cho systemctl restart safegate / safegate-dashboard..."
+RUN_USER="$(whoami)"
+SYSTEMCTL="$(command -v systemctl)"
 SUDOERS_FILE="/etc/sudoers.d/safegate-ota"
-SUDOERS_CONTENT="pi ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart safegate, /usr/bin/systemctl stop safegate, /usr/bin/systemctl start safegate"
+SUDO_CMDS=""
+for SVC in safegate safegate-dashboard; do
+  for ACTION in restart stop start; do
+    SUDO_CMDS="${SUDO_CMDS:+$SUDO_CMDS, }$SYSTEMCTL $ACTION $SVC"
+  done
+done
+SUDOERS_CONTENT="$RUN_USER ALL=(ALL) NOPASSWD: $SUDO_CMDS"
 
-if [ "$(cat "$SUDOERS_FILE" 2>/dev/null)" = "$SUDOERS_CONTENT" ]; then
+if [ "$(sudo cat "$SUDOERS_FILE" 2>/dev/null)" = "$SUDOERS_CONTENT" ]; then
   echo "    sudoers đã được cài."
 else
-  echo "$SUDOERS_CONTENT" | sudo tee "$SUDOERS_FILE" > /dev/null
-  sudo chmod 440 "$SUDOERS_FILE"
-  echo "    Đã tạo $SUDOERS_FILE"
+  TMP_SUDOERS="$(mktemp)"
+  echo "$SUDOERS_CONTENT" > "$TMP_SUDOERS"
+  # Kiểm tra cú pháp trước khi cài: file sudoers lỗi có thể khóa luôn sudo
+  sudo visudo -cf "$TMP_SUDOERS" >/dev/null
+  sudo install -m 440 -o root -g root "$TMP_SUDOERS" "$SUDOERS_FILE"
+  rm -f "$TMP_SUDOERS"
+  echo "    Đã tạo $SUDOERS_FILE (user: $RUN_USER)"
 fi
 
 # ── 5. Cài systemd services ───────────────────────────────────────────────────
@@ -70,8 +82,9 @@ for SVC in safegate safegate-ota; do
   SRC="$APP_DIR/$SVC.service"
   DEST="/etc/systemd/system/$SVC.service"
   if [ -f "$SRC" ]; then
-    # Thay /home/pi/raspberrypi_labs_final bằng APP_DIR thực tế
-    sed "s|/home/pi/raspberrypi_labs_final|$APP_DIR|g" "$SRC" | sudo tee "$DEST" > /dev/null
+    # Thay /home/pi/raspberrypi_labs_final và User=pi theo máy thực tế
+    sed -e "s|/home/pi/raspberrypi_labs_final|$APP_DIR|g" \
+        -e "s|^User=.*|User=$RUN_USER|" "$SRC" | sudo tee "$DEST" > /dev/null
     echo "    Đã cài $DEST"
   else
     echo "    ⚠  Không tìm thấy $SRC, bỏ qua"
