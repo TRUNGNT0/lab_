@@ -53,7 +53,7 @@ function LedRow({ color, label, meaning, device }: { color: keyof typeof LED_COL
           {meaning} · GPIO {device?.pin ?? "-"}
         </div>
       </div>
-      <span className={cn("font-mono text-xs font-semibold", on ? "text-foreground" : "text-muted-foreground")}>{on ? "ON" : "OFF"}</span>
+      <span className={cn("font-mono text-xs font-semibold", on ? "text-foreground" : "text-muted-foreground")}>{on ? "BẬT" : "TẮT"}</span>
     </div>
   );
 }
@@ -62,14 +62,14 @@ export function LedsCard({ green, yellow, red }: { green?: PinDevice; yellow?: P
   const active = [green, yellow, red].filter((led) => led?.on).length;
   return (
     <DeviceCard
-      title="Status LEDs"
+      title="Đèn trạng thái"
       icon={Lightbulb}
-      status={<StatusPill tone={active ? "info" : "idle"}>{active ? `${active} on` : "All off"}</StatusPill>}
+      status={<StatusPill tone={active ? "info" : "idle"}>{active ? `${active} đang sáng` : "Tắt hết"}</StatusPill>}
     >
       <div className="space-y-2">
-        <LedRow color="green" label="Green" meaning="Access granted" device={green} />
-        <LedRow color="yellow" label="Yellow" meaning="PPE missing" device={yellow} />
-        <LedRow color="red" label="Red" meaning="Access denied" device={red} />
+        <LedRow color="green" label="Xanh" meaning="Được vào" device={green} />
+        <LedRow color="yellow" label="Vàng" meaning="Thiếu bảo hộ" device={yellow} />
+        <LedRow color="red" label="Đỏ" meaning="Từ chối vào" device={red} />
       </div>
     </DeviceCard>
   );
@@ -80,9 +80,9 @@ export function BuzzerCard({ buzzer }: { buzzer?: PinDevice }) {
   const Icon = on ? Volume2 : VolumeX;
   return (
     <DeviceCard
-      title="Buzzer"
+      title="Còi báo"
       icon={Volume2}
-      status={<StatusPill tone={on ? "bad" : "idle"}>{on ? "Sounding" : "Silent"}</StatusPill>}
+      status={<StatusPill tone={on ? "bad" : "idle"}>{on ? "Đang kêu" : "Im lặng"}</StatusPill>}
     >
       <div className="flex items-center gap-4 py-2">
         <div className="relative grid h-16 w-16 shrink-0 place-items-center">
@@ -97,8 +97,8 @@ export function BuzzerCard({ buzzer }: { buzzer?: PinDevice }) {
           </div>
         </div>
         <div>
-          <div className="text-3xl font-semibold">{on ? "ON" : "OFF"}</div>
-          <div className="text-xs text-muted-foreground">Active buzzer · GPIO {buzzer?.pin ?? "-"}</div>
+          <div className="text-3xl font-semibold">{on ? "BẬT" : "TẮT"}</div>
+          <div className="text-xs text-muted-foreground">Còi chủ động · GPIO {buzzer?.pin ?? "-"}</div>
         </div>
       </div>
     </DeviceCard>
@@ -113,7 +113,7 @@ function arcPoint(angle: number) {
 
 function ServoGauge({ label, servo, fallbackLock }: { label: string; servo?: ServoDevice; fallbackLock: number }) {
   const lock = servo?.lock_angle ?? fallbackLock;
-  const openAngle = servo?.open_angle ?? (label === "Left" ? 0 : 180);
+  const openAngle = servo?.open_angle ?? (label === "Trái" ? 0 : 180);
   const angle = servo?.angle ?? lock;
   const open = servo?.door === "open";
   const from = arcPoint(Math.min(lock, openAngle));
@@ -152,17 +152,17 @@ export function ServoCard({ left, right }: { left?: ServoDevice; right?: ServoDe
   const open = left?.door === "open" || right?.door === "open";
   return (
     <DeviceCard
-      title="Door servos"
+      title="Servo cửa"
       icon={open ? DoorOpen : DoorClosed}
       status={
         <StatusPill tone={open ? "ok" : "idle"} icon={open ? DoorOpen : DoorClosed}>
-          {open ? "Open" : "Locked"}
+          {open ? "Mở" : "Khóa"}
         </StatusPill>
       }
     >
       <div className="flex gap-3">
-        <ServoGauge label="Left" servo={left} fallbackLock={90} />
-        <ServoGauge label="Right" servo={right} fallbackLock={90} />
+        <ServoGauge label="Trái" servo={left} fallbackLock={90} />
+        <ServoGauge label="Phải" servo={right} fallbackLock={90} />
       </div>
     </DeviceCard>
   );
@@ -177,7 +177,7 @@ export function LcdCard({ lcd }: { lcd?: LcdDevice }) {
       title={`LCD ${cols}×${rows}`}
       icon={Monitor}
       status={
-        <StatusPill tone={lcd?.connected ? "ok" : "warn"}>{lcd?.connected ? `I2C ${lcd.address}` : "Console fallback"}</StatusPill>
+        <StatusPill tone={lcd?.connected ? "ok" : "warn"}>{lcd?.connected ? `I2C ${lcd.address}` : "Chế độ console"}</StatusPill>
       }
     >
       <div className="app-scrollbar overflow-x-auto rounded-lg border-4 border-slate-800 bg-[#1f3fbf] p-2.5">
@@ -225,10 +225,10 @@ export function CameraCard({
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
             </span>
-            Live
+            Trực tiếp
           </StatusPill>
         ) : (
-          <StatusPill tone="idle">Offline</StatusPill>
+          <StatusPill tone="idle">Mất kết nối</StatusPill>
         )
       }
     >
@@ -238,16 +238,16 @@ export function CameraCard({
           {streamUrl ? (
             // MJPEG streams need a plain <img>; next/image cannot render them.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={streamUrl} alt="Live camera stream from the Raspberry Pi" className="h-full w-full object-contain" />
+            <img src={streamUrl} alt="Hình trực tiếp từ camera Raspberry Pi" className="h-full w-full object-contain" />
           ) : (
-            <div className="grid h-full place-items-center text-sm text-muted-foreground">No stream</div>
+            <div className="grid h-full place-items-center text-sm text-muted-foreground">Không có hình</div>
           )}
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {camera?.width ?? "-"}×{camera?.height ?? "-"} · USB / V4L2
           </span>
-          <span>Last frame: {age === null ? "never" : formatAgo(age)}</span>
+          <span>Khung hình cuối: {age === null ? "chưa có" : formatAgo(age)}</span>
         </div>
       </div>
     </DeviceCard>

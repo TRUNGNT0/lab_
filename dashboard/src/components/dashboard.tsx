@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { HardHat, Plug, ScrollText, ShieldCheck, Users } from "lucide-react";
+import { HardHat, Plug, RefreshCw, ScrollText, ShieldCheck, Users } from "lucide-react";
 
 import { CameraCard, BuzzerCard, LcdCard, LedsCard, ServoCard } from "@/components/monitor/device-cards";
 import { RegisterFaceButton } from "@/components/monitor/register-face";
@@ -38,6 +38,24 @@ function loadUrl(): string {
   }
 }
 
+/** OTA admin page (ota_server.py, port 8888) on the same host as the Pi API. */
+function otaUrl(base: string | null): string | null {
+  if (!base) return null;
+  try {
+    const url = new URL(base);
+    url.port = "8888";
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Local date as YYYY-MM-DD: the Pi logs local time, toISOString() would be UTC. */
+function localDay(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function normalizeUrl(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
   if (!trimmed) return "";
@@ -58,12 +76,12 @@ function PiUrlForm({ initial, onSubmit }: { initial: string; onSubmit: (url: str
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         placeholder="http://192.168.1.50:8080"
-        aria-label="Raspberry Pi address"
+        aria-label="Địa chỉ Raspberry Pi"
         className="h-8 font-mono text-xs sm:w-64"
       />
       <Button type="submit" size="sm">
         <Plug />
-        Connect
+        Kết nối
       </Button>
     </form>
   );
@@ -86,7 +104,7 @@ function KpiCard({ outcome, session, today }: { outcome: Outcome; session: numbe
         </div>
         <div className="text-3xl font-semibold">{session}</div>
         <div className="text-xs text-muted-foreground">
-          since start · <span className={KPI_COLOR[outcome]}>{today} today</span>
+          từ lúc khởi động · <span className={KPI_COLOR[outcome]}>{today} hôm nay</span>
         </div>
       </CardContent>
     </Card>
@@ -95,7 +113,7 @@ function KpiCard({ outcome, session, today }: { outcome: Outcome; session: numbe
 
 function Check({ value, label }: { value: boolean | null; label: string }) {
   if (value === null) return <StatusPill tone="idle">{label}: -</StatusPill>;
-  return <StatusPill tone={value ? "ok" : "bad"}>{label}: {value ? "Yes" : "No"}</StatusPill>;
+  return <StatusPill tone={value ? "ok" : "bad"}>{label}: {value ? "Có" : "Không"}</StatusPill>;
 }
 
 export default function Dashboard() {
@@ -110,6 +128,7 @@ export default function Dashboard() {
   };
 
   const base = piUrl || null;
+  const ota = otaUrl(base);
   const status = usePoll<PiStatus>(base && `${base}/api/status`, 500);
   const logs = usePoll<LogRow[]>(base && `${base}/api/logs?limit=100`, 3000);
   // Bumped after a registration so the user list reloads right away.
@@ -131,7 +150,7 @@ export default function Dashboard() {
   const event = s?.last_event ?? null;
 
   const today = useMemo(() => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = localDay();
     const counts: Record<Outcome, number> = { granted: 0, ppe_missing: 0, denied: 0 };
     for (const row of logs.data ?? []) {
       if (row.timestamp?.startsWith(day)) counts[classify(row.status, row.detail)] += 1;
@@ -146,14 +165,23 @@ export default function Dashboard() {
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <ShieldCheck className="h-5 w-5 shrink-0 text-sky-500" />
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{s?.system.title ?? "Safety Access"} Monitor</h1>
+              <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{s?.system.title ?? "Safety Access"} – Giám sát</h1>
               <p className="hidden truncate text-xs text-muted-foreground sm:block">
-                Raspberry Pi face + PPE access control · camera, LCD, LEDs, 2 servos and buzzer
+                Kiểm soát ra vào bằng khuôn mặt + đồ bảo hộ · camera, LCD, đèn LED, 2 servo và còi
               </p>
             </div>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <PiUrlForm key={piUrl} initial={piUrl} onSubmit={changeUrl} />
+            <RegisterFaceButton base={base} onRegistered={() => setUsersKey((key) => key + 1)} />
+            {ota && (
+              <Button asChild size="sm" variant="outline" title="Trang cập nhật OTA (port 8888)">
+                <a href={ota} target="_blank" rel="noreferrer">
+                  <RefreshCw />
+                  OTA
+                </a>
+              </Button>
+            )}
             <ThemeSwitcher />
           </div>
         </div>
@@ -162,23 +190,23 @@ export default function Dashboard() {
       <main className="space-y-4 p-4 lg:px-6">
         <div className="flex flex-wrap items-center gap-2">
           {connected ? (
-            <span className="rounded-full border border-emerald-500 px-3 py-1 text-xs font-medium text-emerald-600">● Connected</span>
+            <span className="rounded-full border border-emerald-500 px-3 py-1 text-xs font-medium text-emerald-600">● Đã kết nối</span>
           ) : (
             <span className="rounded-full border border-red-500 px-3 py-1 text-xs font-medium text-red-600">
-              ● {status.lastOk ? "Connection lost" : "Connecting…"}
+              ● {status.lastOk ? "Mất kết nối" : "Đang kết nối…"}
               {status.error && ` (${status.error})`}
             </span>
           )}
           {s && <PhasePill phase={s.system.phase} />}
-          {s?.system.hardware_mock && <StatusPill tone="warn">GPIO mock mode</StatusPill>}
-          {s && <span className="text-xs text-muted-foreground">Uptime {formatUptime(s.system.uptime_s)}</span>}
+          {s?.system.hardware_mock && <StatusPill tone="warn">GPIO giả lập</StatusPill>}
+          {s && <span className="text-xs text-muted-foreground">Đã chạy {formatUptime(s.system.uptime_s)}</span>}
         </div>
 
         {!connected && (
           <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
             {status.lastOk
-              ? "Connection to the Raspberry Pi lost. Values below are the last ones received."
-              : `Cannot reach ${piUrl || "the Raspberry Pi"}. Check the address and that main.py is running.`}
+              ? "Mất kết nối tới Raspberry Pi. Số liệu bên dưới là lần nhận cuối cùng."
+              : `Không kết nối được ${piUrl || "Raspberry Pi"}. Kiểm tra địa chỉ và main.py đã chạy chưa.`}
           </p>
         )}
 
@@ -189,11 +217,11 @@ export default function Dashboard() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between text-sm text-muted-foreground">
-                Registered users
+                Người dùng đã đăng ký
                 <Users className="h-4 w-4 text-sky-500" />
               </div>
               <div className="text-3xl font-semibold">{users.data?.length ?? s?.system.users ?? "-"}</div>
-              <div className="text-xs text-muted-foreground">face profiles in users.db</div>
+              <div className="text-xs text-muted-foreground">hồ sơ khuôn mặt trong users.db</div>
             </CardContent>
           </Card>
         </div>
@@ -209,7 +237,7 @@ export default function Dashboard() {
               <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-4 pb-3">
                 <CardTitle className="flex items-center gap-2 text-sm">
                   <HardHat className="h-4 w-4 text-sky-500" />
-                  Last decision
+                  Kết quả gần nhất
                 </CardTitle>
                 {event && <OutcomePill outcome={classify(event.status, event.detail)} />}
               </CardHeader>
@@ -218,16 +246,16 @@ export default function Dashboard() {
                   <div className="space-y-2">
                     <div className="text-2xl font-semibold">{event.name}</div>
                     <div className="flex flex-wrap gap-1.5">
-                      <Check value={event.helmet} label="Helmet" />
-                      <Check value={event.vest} label="Vest" />
-                      <StatusPill tone="info">Score {event.score.toFixed(2)}</StatusPill>
+                      <Check value={event.helmet} label="Mũ" />
+                      <Check value={event.vest} label="Áo" />
+                      <StatusPill tone="info">Điểm {event.score.toFixed(2)}</StatusPill>
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {new Date(event.timestamp).toLocaleTimeString()} · {event.detail || "-"}
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No access attempts yet.</p>
+                  <p className="text-sm text-muted-foreground">Chưa có lượt quét nào.</p>
                 )}
               </CardContent>
             </Card>
@@ -247,20 +275,20 @@ export default function Dashboard() {
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-4 pb-3">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <ScrollText className="h-4 w-4 text-sky-500" />
-                Access log
+                Nhật ký ra vào
               </CardTitle>
-              <span className="text-xs text-muted-foreground">Latest {logs.data?.length ?? 0}</span>
+              <span className="text-xs text-muted-foreground">{logs.data?.length ?? 0} dòng mới nhất</span>
             </CardHeader>
             <CardContent className="p-4 pt-0">
               <div className="app-scrollbar max-h-96 overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Time</TableHead>
-                      <TableHead>Result</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead className="text-right">Score</TableHead>
-                      <TableHead>Detail</TableHead>
+                      <TableHead>Thời gian</TableHead>
+                      <TableHead>Kết quả</TableHead>
+                      <TableHead>Tên</TableHead>
+                      <TableHead className="text-right">Điểm</TableHead>
+                      <TableHead>Chi tiết</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -278,7 +306,7 @@ export default function Dashboard() {
                     {logs.data?.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                          No log entries yet.
+                          Chưa có nhật ký.
                         </TableCell>
                       </TableRow>
                     )}
@@ -292,20 +320,17 @@ export default function Dashboard() {
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-4 pb-3">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Users className="h-4 w-4 text-sky-500" />
-                Registered users
+                Người dùng đã đăng ký
               </CardTitle>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{users.data?.length ?? 0}</span>
-                <RegisterFaceButton base={base} onRegistered={() => setUsersKey((key) => key + 1)} />
-              </div>
+              <span className="text-xs text-muted-foreground">{users.data?.length ?? 0}</span>
             </CardHeader>
             <CardContent className="p-4 pt-0">
               <div className="app-scrollbar max-h-96 overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Student ID</TableHead>
+                      <TableHead>Tên</TableHead>
+                      <TableHead>Mã SV</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -318,8 +343,8 @@ export default function Dashboard() {
                     {users.data?.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={2} className="py-8 text-center text-muted-foreground">
-                          None yet. Click <span className="font-medium">Register face</span> or run{" "}
-                          <code className="font-mono">register_user.py</code> on the Pi.
+                          Chưa có ai. Bấm <span className="font-medium">Đăng ký khuôn mặt</span> ở trên cùng hoặc chạy{" "}
+                          <code className="font-mono">register_user.py</code> trên Pi.
                         </TableCell>
                       </TableRow>
                     )}
@@ -331,8 +356,8 @@ export default function Dashboard() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground">
-          Polling {piUrl || "-"} · status every 0.5 s
-          {status.lastOk && ` · last update ${formatAgo((now - status.lastOk) / 1000)}`}
+          Đang lấy dữ liệu từ {piUrl || "-"} · trạng thái mỗi 0,5 s
+          {status.lastOk && ` · cập nhật ${formatAgo((now - status.lastOk) / 1000)}`}
         </p>
       </main>
     </div>

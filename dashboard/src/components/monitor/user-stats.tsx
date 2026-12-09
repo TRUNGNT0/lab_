@@ -15,15 +15,15 @@ import { OutcomePill } from "./status";
 type Range = "all" | "today" | "yesterday" | "3d" | "7d" | "month";
 
 const RANGES: { value: Range; label: string }[] = [
-  { value: "all", label: "All time" },
-  { value: "today", label: "Today" },
-  { value: "yesterday", label: "Yesterday" },
-  { value: "3d", label: "3 days" },
-  { value: "7d", label: "7 days" },
-  { value: "month", label: "This month" },
+  { value: "all", label: "Tất cả" },
+  { value: "today", label: "Hôm nay" },
+  { value: "yesterday", label: "Hôm qua" },
+  { value: "3d", label: "3 ngày" },
+  { value: "7d", label: "7 ngày" },
+  { value: "month", label: "Tháng này" },
 ];
 
-const NUMBER_COLUMNS = ["Scans", "Pass", "PPE missing", "No helmet", "No vest", "Denied"];
+const NUMBER_COLUMNS = ["Lượt quét", "Đạt", "Thiếu bảo hộ", "Thiếu mũ", "Thiếu áo", "Từ chối"];
 
 /** Local date as YYYY-MM-DD, matching the Pi's local-time log timestamps. */
 function daysAgo(days: number): string {
@@ -107,7 +107,7 @@ function OutcomeBar({ row }: { row: UserStats }) {
   return (
     <div
       className="flex h-2 w-full gap-px overflow-hidden rounded-full bg-muted"
-      title={`${row.granted} granted · ${row.ppe_missing} PPE missing · ${row.denied} denied`}
+      title={`${row.granted} được vào · ${row.ppe_missing} thiếu bảo hộ · ${row.denied} từ chối`}
     >
       {row.granted > 0 && <div className="bg-emerald-500" style={{ width: pct(row.granted) }} />}
       {row.ppe_missing > 0 && <div className="bg-amber-400" style={{ width: pct(row.ppe_missing) }} />}
@@ -152,17 +152,17 @@ export function UserStatsCard({ base }: { base: string | null }) {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 pb-3">
         <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <BarChart3 className="h-4 w-4 text-sky-500" />
-          Scans per user
+          Lượt quét theo người
           <span className="text-xs font-normal text-muted-foreground">
-            · {totalScans} scans{period && ` · ${period}`}
+            · {totalScans} lượt{period && ` · ${period}`}
           </span>
           {!stats.data && fallbackRows && (
             <span className="text-xs font-normal text-amber-600" title={`/api/stats unavailable (${stats.error}); update preview_server.py on the Pi`}>
-              · latest 1000 log rows only
+              · chỉ tính 1000 dòng log gần nhất
             </span>
           )}
         </CardTitle>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Time range">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Khoảng thời gian">
           {RANGES.map(({ value, label }) => (
             <Button
               key={value}
@@ -190,14 +190,14 @@ export function UserStatsCard({ base }: { base: string | null }) {
             </colgroup>
             <TableHeader>
               <TableRow>
-                <TableHead>User</TableHead>
+                <TableHead>Người dùng</TableHead>
                 {NUMBER_COLUMNS.map((label) => (
                   <TableHead key={label} className="text-center">
                     {label}
                   </TableHead>
                 ))}
-                <TableHead>Pass rate</TableHead>
-                <TableHead>Last scan</TableHead>
+                <TableHead>Tỉ lệ đạt</TableHead>
+                <TableHead>Lần quét cuối</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -208,7 +208,7 @@ export function UserStatsCard({ base }: { base: string | null }) {
                     <TableCell>
                       <div className="truncate font-medium">{row.name}</div>
                       <div className="truncate font-mono text-xs text-muted-foreground">
-                        {row.student_id ?? (row.registered ? "-" : "not registered")}
+                        {row.student_id ?? (row.registered ? "-" : "chưa đăng ký")}
                       </div>
                     </TableCell>
                     <NumberCell value={row.total} className="font-semibold text-foreground" />
@@ -232,7 +232,7 @@ export function UserStatsCard({ base }: { base: string | null }) {
                           <span className="font-mono text-xs text-muted-foreground">{row.last_seen.replace("T", " ")}</span>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Never</span>
+                        <span className="text-xs text-muted-foreground">Chưa quét</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -241,14 +241,14 @@ export function UserStatsCard({ base }: { base: string | null }) {
               {data && rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                    No scans in this period.
+                    Không có lượt quét trong khoảng này.
                   </TableCell>
                 </TableRow>
               )}
               {!data && (
                 <TableRow>
                   <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                    {logs.error ? `Cannot load statistics (${logs.error}).` : "Loading…"}
+                    {logs.error ? `Không tải được thống kê (${logs.error}).` : "Đang tải…"}
                   </TableCell>
                 </TableRow>
               )}

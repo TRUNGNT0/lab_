@@ -24,10 +24,10 @@ interface RegisterResponse {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  OK: "face OK",
-  NO_FACE: "no face",
-  MULTIPLE_FACES: "multiple faces",
-  BAD_IMAGE: "bad image",
+  OK: "đạt",
+  NO_FACE: "không thấy mặt",
+  MULTIPLE_FACES: "nhiều khuôn mặt",
+  BAD_IMAGE: "ảnh lỗi",
 };
 
 function describeStatuses(statuses?: Record<string, number>): string {
@@ -41,12 +41,12 @@ function cameraUnavailableReason(): string | null {
   if (typeof window === "undefined") return null;
   if (!window.isSecureContext) {
     return (
-      `The browser only allows the webcam on https:// or http://localhost pages, but this page is ${window.location.origin}. ` +
-      "Run the dashboard on the laptop (cd dashboard && npm run dev, then open http://localhost:3000), " +
-      `or in Chrome add ${window.location.origin} to chrome://flags/#unsafely-treat-insecure-origin-as-secure.`
+      `Trình duyệt chỉ cho dùng webcam trên trang https:// hoặc http://localhost, nhưng trang này là ${window.location.origin}. ` +
+      "Hãy chạy dashboard trên laptop (cd dashboard && npm run dev, rồi mở http://localhost:3000), " +
+      `hoặc trong Chrome thêm ${window.location.origin} vào chrome://flags/#unsafely-treat-insecure-origin-as-secure.`
     );
   }
-  if (!navigator.mediaDevices?.getUserMedia) return "This browser does not support webcam access (getUserMedia).";
+  if (!navigator.mediaDevices?.getUserMedia) return "Trình duyệt này không hỗ trợ webcam (getUserMedia).";
   return null;
 }
 
@@ -98,7 +98,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
     } catch (error) {
       setPhase("error");
       const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      setMessage(`Cannot open the webcam (${text}). Allow camera access in the browser and try again.`);
+      setMessage(`Không mở được webcam (${text}). Cho phép trình duyệt dùng camera rồi thử lại.`);
     }
   };
 
@@ -125,7 +125,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
 
   const scan = async () => {
     if (!studentId.trim() || !name.trim()) {
-      setMessage("Enter the student ID and name first.");
+      setMessage("Nhập mã sinh viên và họ tên trước.");
       return;
     }
     setPhase("capturing");
@@ -144,7 +144,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
     }
     if (images.length === 0) {
       setPhase("error");
-      setMessage("No frames captured from the webcam.");
+      setMessage("Không chụp được khung hình nào từ webcam.");
       return;
     }
 
@@ -159,8 +159,8 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
       if (cancelledRef.current) return;
       if (response.ok && result.ok) {
         setPhase("done");
-        setMessage(`Registered ${result.name} (${result.student_id}).`);
-        setDetail(`${result.valid}/${result.total} frames used · ${describeStatuses(result.statuses)}`);
+        setMessage(`Đã đăng ký ${result.name} (${result.student_id}).`);
+        setDetail(`Dùng ${result.valid}/${result.total} khung hình · ${describeStatuses(result.statuses)}`);
         stopCamera();
         onRegistered();
       } else {
@@ -172,7 +172,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
       if (cancelledRef.current) return;
       setPhase("ready");
       const text = error instanceof Error ? error.message : String(error);
-      setMessage(`Cannot reach the Pi (${text}). Make sure main.py is running with the updated preview_server.py.`);
+      setMessage(`Không kết nối được Pi (${text}). Kiểm tra main.py đang chạy bản preview_server.py mới.`);
     }
   };
 
@@ -185,9 +185,9 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <ScanFace className="h-4 w-4 text-sky-500" />
-            Register face (laptop webcam)
+            Đăng ký khuôn mặt (webcam laptop)
           </h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} disabled={phase === "uploading"} aria-label="Close">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} disabled={phase === "uploading"} aria-label="Đóng">
             <X />
           </Button>
         </div>
@@ -197,15 +197,15 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
             <Input
               value={studentId}
               onChange={(event) => setStudentId(event.target.value)}
-              placeholder="Student ID"
-              aria-label="Student ID"
+              placeholder="Mã sinh viên"
+              aria-label="Mã sinh viên"
               disabled={busy || phase === "done"}
             />
             <Input
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Name"
-              aria-label="Name"
+              placeholder="Họ tên"
+              aria-label="Họ tên"
               disabled={busy || phase === "done"}
             />
           </div>
@@ -218,7 +218,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
                 {phase === "starting" && <Loader2 className="h-6 w-6 animate-spin" />}
                 {phase === "done" && <CheckCircle2 className="h-10 w-10 text-emerald-400" />}
                 {phase === "error" && <XCircle className="h-10 w-10 text-red-400" />}
-                {phase === "starting" && "Opening webcam…"}
+                {phase === "starting" && "Đang mở webcam…"}
               </div>
             )}
             {cameraLive && (
@@ -226,7 +226,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
             )}
             {busy && (
               <div className="absolute inset-x-0 bottom-0 bg-black/60 px-3 py-2 text-xs text-white">
-                {phase === "capturing" ? `Capturing ${progress}/${CAPTURE_COUNT} – look at the camera` : "Sending to the Pi…"}
+                {phase === "capturing" ? `Đang chụp ${progress}/${CAPTURE_COUNT} – nhìn thẳng vào camera` : "Đang gửi lên Pi…"}
                 <div className="mt-1 h-1 overflow-hidden rounded bg-white/20">
                   <div className="h-full bg-sky-400 transition-all" style={{ width: `${(progress / CAPTURE_COUNT) * 100}%` }} />
                 </div>
@@ -235,7 +235,7 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Only one face in frame, good light, look straight at the camera. Frames are processed on the Pi ({base}).
+            Chỉ một người trong khung hình, đủ sáng, nhìn thẳng vào camera. Ảnh được xử lý trên Pi ({base}).
           </p>
 
           {message && (
@@ -255,15 +255,15 @@ function RegisterFaceDialog({ base, onClose, onRegistered }: { base: string; onC
             {phase === "error" && (
               <Button variant="outline" onClick={startCamera}>
                 <Camera />
-                Retry webcam
+                Thử lại webcam
               </Button>
             )}
             {phase === "done" ? (
-              <Button onClick={onClose}>Close</Button>
+              <Button onClick={onClose}>Đóng</Button>
             ) : (
               <Button onClick={scan} disabled={phase !== "ready"}>
                 {busy ? <Loader2 className="animate-spin" /> : <ScanFace />}
-                {busy ? "Scanning…" : "Scan & register"}
+                {busy ? "Đang quét…" : "Quét & đăng ký"}
               </Button>
             )}
           </div>
@@ -280,7 +280,7 @@ export function RegisterFaceButton({ base, onRegistered }: { base: string | null
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)} disabled={!base}>
         <UserPlus />
-        Register face
+        Đăng ký khuôn mặt
       </Button>
       {open && base && <RegisterFaceDialog base={base} onClose={() => setOpen(false)} onRegistered={onRegistered} />}
     </>

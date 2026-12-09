@@ -33,7 +33,7 @@ const ThemeSwitcher = () => {
       size="icon"
       className="h-8 w-8"
       onClick={toggleTheme}
-      aria-label="Toggle theme"
+      aria-label="Đổi giao diện sáng/tối"
     >
       {theme === "dark" ? (
         <Moon className="h-4 w-4" />

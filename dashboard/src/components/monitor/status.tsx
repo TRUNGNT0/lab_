@@ -36,9 +36,9 @@ export function StatusPill({
 }
 
 export const OUTCOME: Record<Outcome, { label: string; tone: Tone; icon: LucideIcon }> = {
-  granted: { label: "Granted", tone: "ok", icon: CheckCircle2 },
-  ppe_missing: { label: "PPE missing", tone: "warn", icon: HardHat },
-  denied: { label: "Denied", tone: "bad", icon: Ban },
+  granted: { label: "Được vào", tone: "ok", icon: CheckCircle2 },
+  ppe_missing: { label: "Thiếu bảo hộ", tone: "warn", icon: HardHat },
+  denied: { label: "Từ chối", tone: "bad", icon: Ban },
 };
 
 export function OutcomePill({ outcome }: { outcome: Outcome }) {
@@ -51,13 +51,13 @@ export function OutcomePill({ outcome }: { outcome: Outcome }) {
 }
 
 export const PHASE: Record<Phase, { label: string; tone: Tone; icon: LucideIcon; spin?: boolean }> = {
-  starting: { label: "Starting", tone: "idle", icon: Loader2, spin: true },
-  waiting: { label: "Waiting for face", tone: "idle", icon: CircleDashed },
-  scanning: { label: "Scanning", tone: "info", icon: ScanFace },
-  granted: { label: "Access granted", tone: "ok", icon: CheckCircle2 },
-  ppe_missing: { label: "PPE missing", tone: "warn", icon: HardHat },
-  denied: { label: "Access denied", tone: "bad", icon: UserX },
-  no_users: { label: "No users registered", tone: "warn", icon: Users },
+  starting: { label: "Đang khởi động", tone: "idle", icon: Loader2, spin: true },
+  waiting: { label: "Chờ khuôn mặt", tone: "idle", icon: CircleDashed },
+  scanning: { label: "Đang quét", tone: "info", icon: ScanFace },
+  granted: { label: "Cho phép vào", tone: "ok", icon: CheckCircle2 },
+  ppe_missing: { label: "Thiếu bảo hộ", tone: "warn", icon: HardHat },
+  denied: { label: "Từ chối vào", tone: "bad", icon: UserX },
+  no_users: { label: "Chưa có người dùng", tone: "warn", icon: Users },
 };
 
 export function PhasePill({ phase }: { phase: Phase }) {
@@ -72,7 +72,7 @@ export function PhasePill({ phase }: { phase: Phase }) {
 export function OfflinePill() {
   return (
     <StatusPill tone="idle" icon={WifiOff}>
-      Offline
+      Mất kết nối
     </StatusPill>
   );
 }
@@ -87,8 +87,8 @@ export function formatUptime(seconds: number): string {
 }
 
 export function formatAgo(seconds: number): string {
-  if (seconds < 1) return "just now";
-  if (seconds < 60) return `${Math.floor(seconds)}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 1) return "vừa xong";
+  if (seconds < 60) return `${Math.floor(seconds)}s trước`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} phút trước`;
+  return `${Math.floor(seconds / 3600)} giờ trước`;
 }
