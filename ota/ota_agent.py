@@ -146,10 +146,34 @@ def dashboard_installed() -> bool:
 
 
 def _npm() -> str:
+    """Đường dẫn npm.
+
+    safegate-ota chạy dưới systemd với PATH tối giản (/usr/bin:/bin...), nên npm cài
+    qua nvm hay ở /usr/local/... thường không có trong PATH. Thứ tự tìm:
+    PATH → npm trong ExecStart= của safegate-dashboard.service (install_dashboard.sh
+    ghi đường dẫn tuyệt đối vào đó) → ~/.nvm → /usr/local/bin.
+    """
     npm = shutil.which("npm")
-    if not npm:
-        raise RuntimeError("Không tìm thấy npm (chạy bash install_dashboard.sh để cài Node.js)")
-    return npm
+    if npm:
+        return npm
+    unit = Path(f"/etc/systemd/system/{DASHBOARD_SERVICE}.service")
+    candidates: list[Path] = []
+    if unit.exists():
+        for line in unit.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("ExecStart="):
+                candidates.append(Path(line.split("=", 1)[1].split()[0]))
+    candidates += sorted(Path.home().glob(".nvm/versions/node/*/bin/npm"), reverse=True)
+    candidates.append(Path("/usr/local/bin/npm"))
+    for path in candidates:
+        if path.name == "npm" and path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    raise RuntimeError("Không tìm thấy npm (chạy bash install_dashboard.sh để cài Node.js)")
+
+
+def _node_env(npm: str, **extra: str) -> dict:
+    """Env để chạy npm: thêm thư mục chứa npm vào PATH (npm gọi `node` qua PATH)."""
+    path = os.environ.get("PATH", "/usr/bin:/bin")
+    return {**os.environ, "PATH": f"{Path(npm).parent}{os.pathsep}{path}", **extra}
 
 
 def _restart(service: str) -> None:
@@ -279,13 +303,13 @@ def step_build_dashboard(old_rev: str | None) -> None:
     npm = _npm()
     if not (DASHBOARD_DIR / "node_modules").exists() or _changed_since(old_rev, "dashboard/package-lock.json"):
         log("npm ci (package-lock.json thay đổi hoặc chưa có node_modules) ...")
-        run_cmd([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR)
+        run_cmd([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR, env=_node_env(npm))
     else:
         log("package-lock.json không đổi → giữ node_modules")
 
     log("npm run build (trên Pi có thể mất vài phút) ...")
     _dashboard_rebuilt = True   # từ đây .next có thể đã bị ghi đè → rollback phải restart dashboard
-    env = {**os.environ, "NODE_OPTIONS": f"--max-old-space-size={DASHBOARD_BUILD_MEMORY_MB}"}
+    env = _node_env(npm, NODE_OPTIONS=f"--max-old-space-size={DASHBOARD_BUILD_MEMORY_MB}")
     run_cmd([npm, "run", "build"], cwd=DASHBOARD_DIR, env=env)
 
 
@@ -343,7 +367,8 @@ def do_rollback(backup_path: Path | None, health_check: bool = False) -> bool:
         # node_modules không nằm trong backup → cài lại theo package-lock cũ
         try:
             log("package-lock.json khác bản đang cài → npm ci ...", "WARN")
-            run_cmd([_npm(), "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR)
+            npm = _npm()
+            run_cmd([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR, env=_node_env(npm))
         except Exception as exc:
             log(f"Lỗi npm ci sau rollback: {exc}", "ERROR")
             ok = False
