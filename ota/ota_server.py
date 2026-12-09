@@ -44,6 +44,10 @@ from ota_config import (
 # ── Flask app ─────────────────────────────────────────────────────────────────
 _templates = Path(__file__).resolve().parent / "templates"
 app = Flask(__name__, template_folder=str(_templates))
+# OTA thay template trên đĩa nhưng không restart chính service này:
+# đọc lại template khi file đổi, để giao diện mới hiện ngay sau khi cập nhật.
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.jinja_env.auto_reload = True
 app.secret_key = "safegate-ota-secret-32chars-changeme!"  # đổi nếu cần bảo mật hơn
 
 # ── Job state (thread-safe) ───────────────────────────────────────────────────
