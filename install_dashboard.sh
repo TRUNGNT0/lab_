@@ -51,6 +51,7 @@ echo "[4/4] Cài /etc/systemd/system/$SERVICE.service..."
 sed -e "s|/home/pi/raspberrypi_labs_final|$APP_DIR|g" \
     -e "s|^User=.*|User=$RUN_USER|" \
     -e "s|^ExecStart=/usr/bin/npm|ExecStart=$NPM_BIN|" \
+    -e "s|^Environment=PATH=|Environment=PATH=$(dirname "$NPM_BIN"):|" \
     "$APP_DIR/$SERVICE.service" | sudo tee "/etc/systemd/system/$SERVICE.service" >/dev/null
 
 sudo systemctl daemon-reload

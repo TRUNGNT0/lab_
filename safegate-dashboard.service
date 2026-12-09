@@ -16,6 +16,8 @@ User=pi
 WorkingDirectory=/home/pi/raspberrypi_labs_final/dashboard
 Environment=NODE_ENV=production
 Environment=PORT=3000
+# npm chạy `node` qua PATH: install_dashboard.sh thêm thư mục của Node (vd. ~/.nvm/...) vào đầu PATH
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # Phải chạy `npm run build` trước (install_dashboard.sh đã làm)
 ExecStart=/usr/bin/npm start -- -H 0.0.0.0 -p 3000
 Restart=on-failure
