@@ -17,3 +17,6 @@ ota/__pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# lgpio notification pipes (tạo trong thư mục chạy main.py)
+.lgd-*

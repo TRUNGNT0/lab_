@@ -13,6 +13,7 @@ Exit code: 0 = thành công, 1 = thất bại (đã rollback).
 """
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -104,9 +105,21 @@ def _replace(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
+def _is_special(path: Path) -> bool:
+    """Named pipe / socket / device: không copy được (lgpio tạo pipe .lgd-nfy* trong thư mục chạy main.py)."""
+    if path.name.startswith(".lgd-"):
+        return True
+    try:
+        mode = path.lstat().st_mode
+    except OSError:
+        return True
+    return not (stat.S_ISREG(mode) or stat.S_ISDIR(mode) or stat.S_ISLNK(mode))
+
+
 def _backup_ignore(dirpath: str, names: list[str]) -> set[str]:
-    """Bỏ qua cache Python, node_modules và .next/cache khi backup."""
+    """Bỏ qua cache Python, node_modules, .next/cache và file đặc biệt (pipe, socket) khi backup."""
     ignored = {n for n in names if n in ("__pycache__", "node_modules") or n.endswith((".pyc", ".pyo"))}
+    ignored |= {n for n in names if _is_special(Path(dirpath) / n)}
     if Path(dirpath).name == ".next" and "cache" in names:
         ignored.add("cache")
     return ignored
@@ -174,14 +187,22 @@ def step_backup() -> Path:
     dest = BACKUP_DIR / f"backup_{ts}"
     dest.mkdir(parents=True, exist_ok=True)
 
-    for item in APP_DIR.iterdir():
-        if item.name in DATA_EXCLUDE:
-            continue
-        target = dest / item.name
-        if item.is_dir():
-            shutil.copytree(item, target, ignore=_backup_ignore)
-        else:
-            shutil.copy2(item, target)
+    try:
+        for item in APP_DIR.iterdir():
+            if item.name in DATA_EXCLUDE:
+                continue
+            if _is_special(item):
+                log(f"  Bỏ qua file đặc biệt: {item.name}")
+                continue
+            target = dest / item.name
+            if item.is_dir():
+                shutil.copytree(item, target, ignore=_backup_ignore)
+            else:
+                shutil.copy2(item, target)
+    except Exception:
+        # Không để lại backup dở dang (sẽ bị tính là bản mới nhất khi dọn backup)
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
 
     log(f"Sao lưu xong → {dest}")
     return dest
@@ -218,6 +239,7 @@ def step_download(tag: str) -> None:
         run_cmd(["git", "reset", "--hard", tag], cwd=APP_DIR)
         # git clean không đụng file bị .gitignore (node_modules, .next) → dashboard vẫn còn
         run_cmd(["git", "clean", "-fd",
+                 "--exclude=.lgd-*",
                  "--exclude=users.db",
                  "--exclude=logs/",
                  "--exclude=.venv/",
