@@ -289,16 +289,32 @@ def step_install_deps() -> None:
             log(f"{req_name} không tồn tại, bỏ qua")
 
 
+# Commit mà bản build trong .next/ được tạo ra. Nằm trong .next/ nên được backup và
+# rollback cùng bản build: sau rollback, .git vẫn ở commit mới (DATA_EXCLUDE) còn .next
+# là bản cũ, nên so với HEAD cũ sẽ tưởng "không đổi" và bỏ qua build nhầm.
+BUILD_REV_FILE = DASHBOARD_DIR / ".next" / "SAFEGATE_BUILD_REV"
+
+
+def _built_rev() -> str | None:
+    """Commit của bản build đang có; None nếu chưa build hoặc build trước khi có file này."""
+    if not (DASHBOARD_DIR / ".next" / "BUILD_ID").exists() or not BUILD_REV_FILE.exists():
+        return None
+    return BUILD_REV_FILE.read_text(encoding="utf-8").strip() or None
+
+
 def step_build_dashboard(old_rev: str | None) -> None:
-    """Build lại Web Dashboard (Next.js) nếu code trong dashboard/ thay đổi."""
+    """Build lại Web Dashboard (Next.js) nếu bản build hiện tại khác code dashboard/ ở HEAD."""
     global _dashboard_rebuilt
     if not dashboard_installed():
         log(f"Chưa cài {DASHBOARD_SERVICE}.service (bash install_dashboard.sh) → bỏ qua build dashboard")
         return
 
-    if (DASHBOARD_DIR / ".next" / "BUILD_ID").exists() and not _changed_since(old_rev, "dashboard"):
-        log("dashboard/ không thay đổi → giữ bản build hiện tại")
+    built = _built_rev()
+    if built and not _changed_since(built, "dashboard"):
+        log(f"dashboard/ không đổi so với bản build hiện tại ({built[:7]}) → giữ bản build")
         return
+    if not built:
+        log("Không rõ bản build hiện tại được tạo từ commit nào → build lại")
 
     npm = _npm()
     if not (DASHBOARD_DIR / "node_modules").exists() or _changed_since(old_rev, "dashboard/package-lock.json"):
@@ -311,6 +327,9 @@ def step_build_dashboard(old_rev: str | None) -> None:
     _dashboard_rebuilt = True   # từ đây .next có thể đã bị ghi đè → rollback phải restart dashboard
     env = _node_env(npm, NODE_OPTIONS=f"--max-old-space-size={DASHBOARD_BUILD_MEMORY_MB}")
     run_cmd([npm, "run", "build"], cwd=DASHBOARD_DIR, env=env)
+    rev = _git_rev()
+    if rev:
+        BUILD_REV_FILE.write_text(rev + "\n", encoding="utf-8")
 
 
 def step_restart_service() -> None:
