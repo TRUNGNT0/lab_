@@ -8,21 +8,21 @@
   <style>
     /* Terminal scrollbar */
     #log-terminal::-webkit-scrollbar { width: 6px; }
-    #log-terminal::-webkit-scrollbar-track { background: #0d1117; }
-    #log-terminal::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+    #log-terminal::-webkit-scrollbar-track { background: #f1f5f9; }
+    #log-terminal::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     /* Log line colors */
-    .log-success { color: #4ade80; }
-    .log-error   { color: #f87171; }
-    .log-warn    { color: #fbbf24; }
-    .log-info    { color: #94a3b8; }
-    .log-step    { color: #38bdf8; font-weight: 600; }
-    .log-cmd     { color: #c084fc; }
+    .log-success { color: #15803d; }
+    .log-error   { color: #dc2626; }
+    .log-warn    { color: #b45309; }
+    .log-info    { color: #475569; }
+    .log-step    { color: #0369a1; font-weight: 600; }
+    .log-cmd     { color: #7e22ce; }
   </style>
 </head>
-<body class="min-h-screen bg-gray-950 text-gray-100">
+<body class="min-h-screen bg-slate-50 text-slate-800">
 
 <!-- ── Header ── -->
-<header class="sticky top-0 z-40 border-b border-gray-800 bg-gray-950/95 backdrop-blur">
+<header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
   <div class="max-w-5xl mx-auto flex items-center justify-between gap-4 px-4 py-3">
     <div class="flex items-center gap-3">
       <div class="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center shrink-0">
@@ -32,11 +32,11 @@
         </svg>
       </div>
       <div>
-        <h1 class="font-semibold text-white leading-tight">SafeGate OTA Admin</h1>
-        <p class="text-xs text-gray-500">
+        <h1 class="font-semibold text-slate-900 leading-tight">SafeGate OTA Admin</h1>
+        <p class="text-xs text-slate-500">
           <a href="https://github.com/{{ repo_owner }}/{{ repo_name }}"
              target="_blank"
-             class="hover:text-sky-400 transition-colors">
+             class="hover:text-sky-600 transition-colors">
             {{ repo_owner }}/{{ repo_name }}
           </a>
         </p>
@@ -49,11 +49,11 @@
       </span>
       <!-- Current version -->
       <span id="cur-version"
-            class="hidden font-mono text-xs text-gray-400 bg-gray-800 border border-gray-700
+            class="hidden font-mono text-xs text-slate-500 bg-slate-50 border border-slate-300
                    px-2 py-1 rounded">
       </span>
       <a href="/logout"
-         class="text-xs text-gray-500 hover:text-gray-300 transition-colors">Đăng xuất</a>
+         class="text-xs text-slate-500 hover:text-slate-800 transition-colors">Đăng xuất</a>
     </div>
   </div>
 </header>
@@ -65,9 +65,9 @@
   <div id="job-banner" class="hidden rounded-xl border px-4 py-3 text-sm font-medium"></div>
 
   <!-- ── Release selector + Update button ── -->
-  <section class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-    <h2 class="text-sm font-semibold text-gray-200 mb-4 flex items-center gap-2">
-      <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <section class="bg-white border border-slate-200 shadow-sm rounded-2xl p-5">
+    <h2 class="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+      <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
           d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
       </svg>
@@ -77,22 +77,22 @@
     <div class="flex flex-col sm:flex-row gap-3">
       <!-- Dropdown releases -->
       <div class="flex-1">
-        <label class="block text-xs text-gray-400 mb-1">Chọn phiên bản GitHub Release</label>
+        <label class="block text-xs text-slate-500 mb-1">Chọn phiên bản GitHub Release</label>
         <select id="release-select"
-                class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg
-                       text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg
+                       text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
           <option value="">-- Đang tải releases... --</option>
         </select>
       </div>
 
       <!-- Manual tag input (fallback) -->
       <div class="sm:w-48">
-        <label class="block text-xs text-gray-400 mb-1">Hoặc nhập tag / branch</label>
+        <label class="block text-xs text-slate-500 mb-1">Hoặc nhập tag / branch</label>
         <input id="manual-tag"
                type="text"
                placeholder="main, v1.2.0, abc1234"
-               class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg
-                      text-sm text-white placeholder-gray-600
+               class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg
+                      text-sm text-slate-900 placeholder-slate-400
                       focus:outline-none focus:ring-2 focus:ring-sky-500">
       </div>
 
@@ -115,58 +115,58 @@
 
     <!-- Release notes preview -->
     <div id="release-notes"
-         class="hidden mt-3 px-3 py-2 bg-gray-800/60 border border-gray-700 rounded-lg
-                text-xs text-gray-400 italic">
+         class="hidden mt-3 px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg
+                text-xs text-slate-500 italic">
     </div>
   </section>
 
   <!-- ── Log terminal ── -->
-  <section class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
-    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
-      <h2 class="text-sm font-semibold text-gray-200 flex items-center gap-2">
-        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <section class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+      <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+        <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
         </svg>
         Log cập nhật
       </h2>
       <button onclick="clearLog()"
-              class="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+              class="text-xs text-slate-500 hover:text-slate-800 transition-colors">
         Xóa
       </button>
     </div>
     <div id="log-terminal"
-         class="bg-gray-950 font-mono text-xs leading-5 p-4 h-72 overflow-y-auto">
-      <span class="text-gray-600">Chờ lệnh cập nhật...</span>
+         class="bg-slate-50 text-slate-700 font-mono text-xs leading-5 p-4 h-72 overflow-y-auto">
+      <span class="log-placeholder text-slate-400">Chờ lệnh cập nhật...</span>
     </div>
   </section>
 
   <!-- ── Backups + Rollback ── -->
-  <section class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+  <section class="bg-white border border-slate-200 shadow-sm rounded-2xl p-5">
     <div class="flex items-center justify-between mb-4">
-      <h2 class="text-sm font-semibold text-gray-200 flex items-center gap-2">
-        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+        <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
         Backup &amp; Rollback
       </h2>
       <button onclick="loadBackups()"
-              class="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+              class="text-xs text-slate-500 hover:text-slate-800 transition-colors">
         Làm mới
       </button>
     </div>
 
     <div id="backup-list" class="space-y-2">
-      <p class="text-xs text-gray-500">Đang tải...</p>
+      <p class="text-xs text-slate-500">Đang tải...</p>
     </div>
   </section>
 
   <!-- ── Info footer ── -->
-  <p class="text-center text-xs text-gray-700 pb-2">
+  <p class="text-center text-xs text-slate-400 pb-2">
     SafeGate OTA · port 8888 ·
     <a href="http://{{ request.host.split(':')[0] }}:8080" target="_blank"
-       class="hover:text-gray-500">Main app :8080 ↗</a>
+       class="hover:text-slate-700">Main app :8080 ↗</a>
   </p>
 </main>
 
@@ -241,10 +241,10 @@ async function pollServiceStatus() {
     badge.classList.remove('hidden');
     if (d.active === 'active') {
       badge.textContent = '● safegate';
-      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-700 bg-emerald-900/30 text-emerald-400';
+      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-300 bg-emerald-50 text-emerald-700';
     } else {
       badge.textContent = `● safegate (${d.active})`;
-      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-red-700 bg-red-900/30 text-red-400';
+      badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium border border-red-300 bg-red-50 text-red-700';
     }
   } catch {}
   setTimeout(pollServiceStatus, 5000);
@@ -346,9 +346,9 @@ function updateBanner(job) {
     : `bắt đầu lúc ${new Date(job.started_at).toLocaleTimeString('vi-VN')}`;
 
   const cfg = {
-    running: { cls: 'border-sky-700 bg-sky-900/30 text-sky-300', icon: '🔄', label: 'Đang cập nhật' },
-    success: { cls: 'border-emerald-700 bg-emerald-900/30 text-emerald-300', icon: '✅', label: 'Cập nhật thành công' },
-    error:   { cls: 'border-red-700 bg-red-900/30 text-red-300',   icon: '❌', label: 'Thất bại / đã rollback' },
+    running: { cls: 'border-sky-300 bg-sky-50 text-sky-800', icon: '🔄', label: 'Đang cập nhật' },
+    success: { cls: 'border-emerald-300 bg-emerald-50 text-emerald-800', icon: '✅', label: 'Cập nhật thành công' },
+    error:   { cls: 'border-red-300 bg-red-50 text-red-800',   icon: '❌', label: 'Thất bại / đã rollback' },
   }[job.status] || { cls: '', icon: '', label: job.status };
 
   banner.className = `rounded-xl border px-4 py-3 text-sm font-medium ${cfg.cls}`;
@@ -364,27 +364,27 @@ async function loadBackups() {
     const bs = d.backups || [];
 
     if (bs.length === 0) {
-      list.innerHTML = '<p class="text-xs text-gray-500">Chưa có backup nào.</p>';
+      list.innerHTML = '<p class="text-xs text-slate-500">Chưa có backup nào.</p>';
       return;
     }
 
     list.innerHTML = bs.map((name, i) => `
-      <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700">
+      <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-50 border border-slate-300">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400 shrink-0">
+          <span class="text-xs px-1.5 py-0.5 rounded bg-slate-200 text-slate-500 shrink-0">
             ${i === 0 ? 'Mới nhất' : `#${i + 1}`}
           </span>
-          <span class="font-mono text-xs text-gray-300 truncate">${escHtml(name)}</span>
+          <span class="font-mono text-xs text-slate-700 truncate">${escHtml(name)}</span>
         </div>
         <button onclick="rollbackTo('${escHtml(name)}')"
-                class="shrink-0 px-3 py-1 text-xs rounded-lg border border-amber-700
-                       bg-amber-900/30 text-amber-300 hover:bg-amber-800/40 transition-colors">
+                class="shrink-0 px-3 py-1 text-xs rounded-lg border border-amber-300
+                       bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors">
           Rollback
         </button>
       </div>
     `).join('');
   } catch(e) {
-    list.innerHTML = `<p class="text-xs text-red-400">Lỗi: ${escHtml(String(e))}</p>`;
+    list.innerHTML = `<p class="text-xs text-red-600">Lỗi: ${escHtml(String(e))}</p>`;
   }
 }
 
@@ -413,7 +413,7 @@ async function rollbackTo(backupName) {
 // ─── Log terminal helpers ─────────────────────────────────────────────────────
 function appendLog(line, forceClass) {
   const term = document.getElementById('log-terminal');
-  const wasEmpty = term.querySelector('span.text-gray-600');
+  const wasEmpty = term.querySelector('span.log-placeholder');
   if (wasEmpty) term.innerHTML = '';
 
   const div = document.createElement('div');
@@ -436,7 +436,7 @@ function classifyLine(line) {
 
 function clearLog() {
   document.getElementById('log-terminal').innerHTML =
-    '<span class="text-gray-600">Chờ lệnh cập nhật...</span>';
+    '<span class="log-placeholder text-slate-400">Chờ lệnh cập nhật...</span>';
 }
 
 // ─── UI state ─────────────────────────────────────────────────────────────────
