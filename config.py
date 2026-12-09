@@ -28,6 +28,11 @@ YUNET_TOP_K = 5000
 FACE_MATCH_THRESHOLD = 0.40
 
 REGISTER_SAMPLES = 10
+# Registration from the dashboard (laptop webcam -> POST /api/register):
+# at most this many frames are accepted, and at least this many must contain
+# exactly one face.
+REGISTER_MAX_IMAGES = 30
+REGISTER_MIN_VALID_SAMPLES = 6
 ACCESS_SAMPLES = 5
 SAMPLE_INTERVAL_SECONDS = 0.20
 ACCESS_COOLDOWN_SECONDS = 3.0

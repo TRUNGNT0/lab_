@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { HardHat, Plug, ScrollText, ShieldCheck, Users } from "lucide-react";
 
 import { CameraCard, BuzzerCard, LcdCard, LedsCard, ServoCard } from "@/components/monitor/device-cards";
+import { RegisterFaceButton } from "@/components/monitor/register-face";
 import { OUTCOME, OutcomePill, PhasePill, StatusPill, formatAgo, formatUptime } from "@/components/monitor/status";
 import { UserStatsCard } from "@/components/monitor/user-stats";
 import { ThemeSwitcher } from "@/components/theme-switcher";
@@ -111,7 +112,9 @@ export default function Dashboard() {
   const base = piUrl || null;
   const status = usePoll<PiStatus>(base && `${base}/api/status`, 500);
   const logs = usePoll<LogRow[]>(base && `${base}/api/logs?limit=100`, 3000);
-  const users = usePoll<User[]>(base && `${base}/api/users`, 10000);
+  // Bumped after a registration so the user list reloads right away.
+  const [usersKey, setUsersKey] = useState(0);
+  const users = usePoll<User[]>(base && `${base}/api/users?r=${usersKey}`, 10000);
   const now = useNow(1000);
   const connected = status.lastOk !== null && now - status.lastOk < OFFLINE_AFTER_MS;
 
@@ -291,7 +294,10 @@ export default function Dashboard() {
                 <Users className="h-4 w-4 text-sky-500" />
                 Registered users
               </CardTitle>
-              <span className="text-xs text-muted-foreground">{users.data?.length ?? 0}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">{users.data?.length ?? 0}</span>
+                <RegisterFaceButton base={base} onRegistered={() => setUsersKey((key) => key + 1)} />
+              </div>
             </CardHeader>
             <CardContent className="p-4 pt-0">
               <div className="app-scrollbar max-h-96 overflow-auto rounded-lg border">
@@ -312,7 +318,8 @@ export default function Dashboard() {
                     {users.data?.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={2} className="py-8 text-center text-muted-foreground">
-                          None yet. Run <code className="font-mono">register_user.py</code> on the Pi.
+                          None yet. Click <span className="font-medium">Register face</span> or run{" "}
+                          <code className="font-mono">register_user.py</code> on the Pi.
                         </TableCell>
                       </TableRow>
                     )}

@@ -1,3 +1,4 @@
+import base64
 import csv
 import json
 import threading
@@ -8,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import cv2
+import numpy as np
 
 from config import (
     DATABASE_PATH,
@@ -16,8 +18,91 @@ from config import (
     PREVIEW_HOST,
     PREVIEW_JPEG_QUALITY,
     PREVIEW_PORT,
+    REGISTER_MAX_IMAGES,
+    REGISTER_MIN_VALID_SAMPLES,
 )
 from state import STATE
+
+MAX_REGISTER_BODY_BYTES = 20 * 1024 * 1024
+
+_register_lock = threading.Lock()
+_register_engine = None
+
+
+def _decode_image(data_url: str):
+    """Decode a base64 JPEG/PNG (optionally a data: URL) into a BGR frame."""
+    if not isinstance(data_url, str):
+        return None
+    if "," in data_url and data_url.startswith("data:"):
+        data_url = data_url.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(data_url, validate=False)
+    except (ValueError, TypeError):
+        return None
+    return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+
+def register_from_images(student_id: str, name: str, images: list) -> tuple[int, dict]:
+    """Register a user from frames captured by the dashboard (laptop webcam).
+
+    Returns (http_status, payload).
+    """
+    global _register_engine
+    from database import add_user, init_database, user_exists
+    from face_engine import FaceEngine
+
+    student_id = (student_id or "").strip()
+    name = (name or "").strip()
+    if not student_id or not name:
+        return 400, {"ok": False, "error": "student_id and name are required"}
+    if not isinstance(images, list) or not images:
+        return 400, {"ok": False, "error": "no images received"}
+    images = images[:REGISTER_MAX_IMAGES]
+
+    with _register_lock:
+        init_database()
+        if user_exists(student_id):
+            return 409, {"ok": False, "error": f"Student ID already exists: {student_id}"}
+        # Own engine instance: the access loop uses its own on another thread.
+        if _register_engine is None:
+            _register_engine = FaceEngine()
+
+        embeddings = []
+        statuses: dict[str, int] = {}
+        for image in images:
+            frame = _decode_image(image)
+            if frame is None:
+                statuses["BAD_IMAGE"] = statuses.get("BAD_IMAGE", 0) + 1
+                continue
+            result = _register_engine.extract_single_face(frame)
+            statuses[result["status"]] = statuses.get(result["status"], 0) + 1
+            if result["success"]:
+                embeddings.append(result["embedding"])
+
+        if len(embeddings) < REGISTER_MIN_VALID_SAMPLES:
+            return 422, {
+                "ok": False,
+                "error": f"Not enough valid face samples: {len(embeddings)}/{REGISTER_MIN_VALID_SAMPLES}",
+                "valid": len(embeddings),
+                "total": len(images),
+                "statuses": statuses,
+            }
+
+        embedding = np.mean(np.stack(embeddings), axis=0).astype(np.float32)
+        norm = np.linalg.norm(embedding)
+        if norm > 0:
+            embedding = embedding / norm
+        add_user(student_id, name, embedding)
+
+    print(f"[REGISTER] {name} ({student_id}) from dashboard, {len(embeddings)}/{len(images)} samples")
+    return 200, {
+        "ok": True,
+        "student_id": student_id,
+        "name": name,
+        "valid": len(embeddings),
+        "total": len(images),
+        "statuses": statuses,
+    }
 
 
 def read_logs(limit: int) -> list[dict]:
@@ -121,7 +206,7 @@ class PreviewServer:
 
             def _cors(self):
                 self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
             def _json(self, payload, status=200):
@@ -138,6 +223,36 @@ class PreviewServer:
                 self.send_response(204)
                 self._cors()
                 self.end_headers()
+
+            def do_POST(self):
+                url = urlparse(self.path)
+                if url.path != "/api/register":
+                    self._json({"error": "not found", "path": url.path}, status=404)
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                if length <= 0 or length > MAX_REGISTER_BODY_BYTES:
+                    self._json({"ok": False, "error": "missing or too large body"}, status=413)
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(length))
+                except (ValueError, UnicodeDecodeError):
+                    self._json({"ok": False, "error": "invalid JSON"}, status=400)
+                    return
+                if not isinstance(payload, dict):
+                    self._json({"ok": False, "error": "invalid JSON"}, status=400)
+                    return
+                try:
+                    status, body = register_from_images(
+                        str(payload.get("student_id") or ""),
+                        str(payload.get("name") or ""),
+                        payload.get("images"),
+                    )
+                except Exception as error:  # keep the server alive, report to the dashboard
+                    status, body = 500, {"ok": False, "error": str(error)}
+                self._json(body, status=status)
 
             def do_GET(self):
                 url = urlparse(self.path)
